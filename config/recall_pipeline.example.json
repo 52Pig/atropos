@@ -1,0 +1,99 @@
+{
+  "name": "daily_recall_pipeline",
+  "start_date": "2021-01-01",
+  "end_date": "2025-12-31",
+  "initial_cash": 1000000.0,
+  "benchmark": "000300",
+  "data_root": "D:/tool/dataset/csv_data",
+  "price_adjustment": "raw",
+  "volume_unit": "shares",
+  "exclude_st": true,
+  "exclude_suspended": true,
+  "fill_model": "next_open",
+  "lot_size": 100,
+  "t1_settlement": true,
+  "stamp_tax_rate": 0.0005,
+  "commission_rate": 0.00025,
+  "min_commission": 5.0,
+  "transfer_fee_rate": 0.00001,
+  "slippage_bps": 1.0,
+  "max_participation_rate": 0.05,
+  "max_position_pct": 0.1,
+  "max_sector_pct": 0.3,
+  "position_sizing_buffer": 0.9,
+  "max_drawdown_stop": 0.0,
+  "recall_pipeline": {
+    "pipeline_id": "daily_recall",
+    "factor_workers": 4,
+    "output_root": "../output/recall_pipeline",
+    "factors": [
+      {
+        "script": "recall_momentum",
+        "name": "momentum_20_skip_1",
+        "status": "exploratory",
+        "params": {
+          "days": 20,
+          "skip_recent": 1
+        }
+      },
+      {
+        "script": "recall_reversal",
+        "name": "reversal_5",
+        "status": "exploratory",
+        "params": {
+          "days": 5
+        }
+      },
+      {
+        "script": "recall_volatility",
+        "name": "low_volatility_20",
+        "status": "exploratory",
+        "params": {
+          "days": 20
+        }
+      },
+      {
+        "script": "recall_turnover",
+        "name": "low_turnover_20",
+        "status": "exploratory",
+        "params": {
+          "days": 20
+        }
+      },
+      {
+        "script": "recall_rsi",
+        "name": "rsi_reversal_14",
+        "status": "exploratory",
+        "params": {
+          "days": 14
+        }
+      }
+    ],
+    "forward_horizons": [
+      1,
+      5,
+      10,
+      20
+    ],
+    "factor_quantile": 0.2,
+    "neutralization": "none",
+    "minimum_cross_section": 30,
+    "minimum_listing_sessions": 20,
+    "candidate_per_factor": 100,
+    "top_n": 50,
+    "maximum_position_weight": 0.05,
+    "target_invested_weight": 0.95,
+    "selection_factor_scope": "published",
+    "selection_model": {
+      "type": "equal_weight_factor_ranker",
+      "version": "1"
+    },
+    "allocation_model": {
+      "type": "score_softmax",
+      "version": "1",
+      "temperature": 1.0
+    },
+    "exact_duplicate_tolerance": 1e-12,
+    "high_correlation_threshold": 0.995
+  }
+}

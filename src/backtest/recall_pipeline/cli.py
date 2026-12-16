@@ -1,0 +1,86 @@
+"""Command-line interface for the recall, ranking, and portfolio pipeline."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+
+from .config import RecallPipelineConfig
+from .pipeline import RecallPipelineRunner
+from .storage import ArtifactManifest
+
+
+def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
+    phase_description = {
+        "recall": "Run the Atropos recall phase (Stage 1)",
+        "rank": "Run the Atropos ranking phase (Stage 2)",
+        "portfolio": "Run the Atropos portfolio phase (Stage 3)",
+    }
+    parser = argparse.ArgumentParser(
+        description=phase_description.get(
+            phase, "Run Atropos recall, ranking, and portfolio phases"
+        )
+    )
+    if phase is None:
+        parser.add_argument("phase", choices=("recall", "rank", "portfolio", "all", "status"))
+    parser.add_argument("--config", "-c", required=True, help="Recall pipeline JSON configuration")
+    parser.add_argument("--force", action="store_true", help="Rebuild the selected phase outputs")
+    parser.add_argument("--verbose", "-v", action="store_true", help="Enable debug logging")
+    return parser
+
+
+def main(argv=None, phase: str | None = None) -> int:
+    args = build_parser(phase).parse_args(argv)
+    logging.basicConfig(
+        level=logging.DEBUG if args.verbose else logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    try:
+        config = RecallPipelineConfig.from_json(args.config)
+        runner = RecallPipelineRunner(config)
+        selected_phase = phase or args.phase
+        if selected_phase == "recall":
+            result = runner.run_recall(force=args.force)
+        elif selected_phase == "rank":
+            result = runner.run_rank(force=args.force)
+        elif selected_phase == "portfolio":
+            result = runner.run_portfolio(force=args.force)
+        elif selected_phase == "all":
+            result = runner.run_all(force=args.force)
+        else:
+            result = _stage_status(runner)
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    except Exception as exc:
+        logging.getLogger(__name__).error("%s", exc, exc_info=args.verbose)
+        return 1
+
+
+def phase_main(phase: str) -> int:
+    return main(sys.argv[1:], phase=phase)
+
+
+def _stage_status(runner: RecallPipelineRunner) -> dict:
+    result = {"run_id": runner.run_id, "run_root": str(runner.run_root), "phases": {}}
+    for phase, stage in (("recall", "stage1"), ("rank", "stage2"), ("portfolio", "stage3")):
+        stage_root = runner._stage_root(stage)
+        try:
+            manifest = ArtifactManifest.verify(stage_root, stage)
+        except FileNotFoundError:
+            result["phases"][phase] = {"status": "missing"}
+        except ValueError as exc:
+            result["phases"][phase] = {"status": "invalid", "error": str(exc)}
+        else:
+            result["phases"][phase] = {
+                "status": "complete",
+                "manifest": str(stage_root / "manifest.json"),
+                "output_count": len(manifest.get("outputs", {})),
+            }
+    return result
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,76 @@
+{
+  "name": "locked_momentum_v2_2021_2025",
+  "start_date": "2021-01-01",
+  "end_date": "2025-12-31",
+  "initial_cash": 10000000,
+  "benchmark": "000300",
+  "data_root": "../output/recall_pipeline/pit_momentum_2021_2025/daily_market",
+  "price_adjustment": "raw",
+  "volume_unit": "shares",
+  "exclude_st": true,
+  "exclude_suspended": true,
+  "fill_model": "next_open",
+  "lot_size": 100,
+  "t1_settlement": true,
+  "stamp_tax_rate": 0.0005,
+  "commission_rate": 0.00025,
+  "min_commission": 5,
+  "transfer_fee_rate": 0.00001,
+  "slippage_bps": 1,
+  "max_participation_rate": 0.05,
+  "max_position_pct": 0.1,
+  "max_sector_pct": 1,
+  "position_sizing_buffer": 0.9,
+  "max_drawdown_stop": 0,
+  "recall_pipeline": {
+    "pipeline_id": "locked_momentum_v2_2021_2025",
+    "factor_workers": 1,
+    "output_root": "../output/recall_pipeline/pit_momentum_2021_2025/runs",
+    "factors": [
+      {
+        "script": "recall_locked_momentum",
+        "name": "locked_momentum_60_20",
+        "status": "exploratory",
+        "version": "exploratory_1",
+        "params": {}
+      }
+    ],
+    "forward_horizons": [
+      1,
+      5,
+      10,
+      20
+    ],
+    "factor_quantile": 0.2,
+    "neutralization": "none",
+    "minimum_cross_section": 30,
+    "minimum_listing_sessions": 20,
+    "candidate_per_factor": 100,
+    "top_n": 20,
+    "maximum_position_weight": 0.05,
+    "target_invested_weight": 0.95,
+    "selection_factor_scope": "all",
+    "selection_model": {
+      "type": "equal_weight_factor_ranker",
+      "version": "1"
+    },
+    "allocation_model": {
+      "type": "score_softmax",
+      "version": "1",
+      "temperature": 1
+    },
+    "exact_duplicate_tolerance": 1e-12,
+    "high_correlation_threshold": 0.995,
+    "warmup_calendar_days": 365,
+    "external_inputs": [
+      "../output/recall_pipeline/pit_momentum_2021_2025/pit_conversion_manifest.json"
+    ],
+    "ic_acceptance_threshold": 0.5,
+    "ic_acceptance_horizon": 1
+  },
+  "sector_data_path": "../output/recall_pipeline/pit_momentum_2021_2025/point_in_time_status.csv",
+  "corporate_actions_path": "../output/recall_pipeline/pit_momentum_2021_2025/corporate_actions.csv",
+  "corporate_action_mode": "full",
+  "generate_report": false,
+  "generate_plots": false
+}

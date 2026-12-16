@@ -1,0 +1,38 @@
+# 召回策略文档
+
+本目录用来沉淀召回策略定义与实验经验。横向比较先看[效果汇总](SUMMARY.md)，阅读特定策略时进入对应页面，评价口径看[统一实验口径](EVALUATION_METHOD.md)。
+
+三路策略的逐路独有命中、固定预算、区间估计和年度稳定性见[增量验证结果](INCREMENTAL_RESULTS_2021_2025.md)。
+
+## 策略索引
+
+参见[非动量研究数据核查与初筛](NON_TREND_DATA.md)。
+
+| 策略 | 详细说明 |
+|---|---|
+| `float_activity` | [流通市值成交活跃度，探索](float_activity.md) |
+| `cost_discount` | [收盘相对成交均价折价，探索](cost_discount.md) |
+| `high_pe` | [高正市盈率，探索](high_pe.md) |
+| `locked_momentum_60_20` | [一字大涨降权动量，探索](locked_momentum_60_20.md) |
+| `range_momentum_60_20` | [长短期振幅与动量，探索](range_momentum_60_20.md) |
+| `momentum_60_skip_1` | [60 日动量，跳过最近 1 日](momentum_60_skip_1.md) |
+| `reversal_5` | [5 日反转](reversal_5.md) |
+| `reversal_20` | [20 日反转](reversal_20.md) |
+| `low_volatility_20` | [20 日低波动](low_volatility_20.md) |
+| `low_turnover_20` | [20 日低成交量](low_turnover_20.md) |
+| `illiquidity_20` | [20 日非流动性](illiquidity_20.md) |
+| `rsi_reversal_14` | [14 日 RSI 反转](rsi_reversal_14.md) |
+| `low_beta_60` | [60 日低 Beta](low_beta_60.md) |
+| `small_size` | [小市值](small_size.md) |
+| `value_bp` | [账面市值比 B/P](value_bp.md) |
+| `value_ep_ttm` | [TTM 盈利收益率 E/P](value_ep_ttm.md) |
+
+## 维护约定
+
+1. `SUMMARY.md` 只放便于横向阅读的结果与状态，不复制策略公式。
+2. 每个策略页面详细记录定义、输入、时点、数学计算、边界处理、源码和实验结果。
+3. 更改公式、参数、股票池、标签、预算或数据版本时，创建新的实验记录并保留旧结论。
+4. 所有日期型研究输入必须满足 point-in-time 可用性。未来收益只允许进入离线标签和评价代码。
+5. 当前准入决定见[策略效果汇总](SUMMARY.md)。策略状态变化时同步更新汇总、策略详情和 changelog。
+
+从项目文档索引的“召回策略”条目进入本目录。

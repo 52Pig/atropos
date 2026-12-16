@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "atropos-backtest"
+version = "0.1.0"
+description = "Event-driven backtesting for China A-share strategies"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = [
+    "numpy>=1.22",
+    "pandas>=1.4",
+]
+
+[project.optional-dependencies]
+reports = ["matplotlib>=3.5"]
+research = ["scipy>=1.8", "scikit-learn>=1.1"]
+calendar = ["pandas-market-calendars>=4.0"]
+test = ["pytest>=7.0"]
+dev = ["pytest>=7.0", "ruff==0.17.5", "pre-commit>=3.6,<5"]
+
+[project.scripts]
+atropos-backtest = "backtest.run:main"
+atropos-run-recall = "backtest.run_recall:main"
+atropos-run-rank = "backtest.run_rank:main"
+atropos-run-portfolio = "backtest.run_portfolio:main"
+atropos-recall-pipeline = "backtest.recall_pipeline.cli:main"
+atropos-model-backtest = "backtest.model_backtest:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["backtest*", "engine*", "execution*", "market_data*", "recall*", "ranker*", "portfolio*", "utils*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+pythonpath = ["src"]
+addopts = "-ra"
+cache_dir = "output/cache/pytest"
+
+[tool.ruff]
+target-version = "py39"
+line-length = 100
+cache-dir = "output/cache/ruff"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.format]
+line-ending = "lf"

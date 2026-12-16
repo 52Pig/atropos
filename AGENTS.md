@@ -1,0 +1,86 @@
+# Agent and contributor contract
+
+Atropos is the event-driven backtesting side of the local quantitative system.
+It consumes market data and model prediction exports; it does not
+own model training. Hephaestus-Forge produces trained models and prediction
+exports.
+
+## Read before changing code
+
+1. [`README.md`](README.md) for the supported surface and project map.
+2. [`docs/AGENT_GUIDE.md`](docs/AGENT_GUIDE.md) for the handoff workflow.
+3. [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for boundaries and runtime flow.
+4. [`docs/ARCHITECTURE_CONSTRAINTS.md`](docs/ARCHITECTURE_CONSTRAINTS.md) for non negotiable invariants.
+5. [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and [`docs/CONFIGURATION.md`](docs/CONFIGURATION.md) for tests and run configuration.
+
+## Architecture rules
+
+- `src/backtest/` owns CLI entry points, configuration, application assembly,
+  reporting, and research orchestration. Reusable simulation lifecycle,
+  execution, and market-data code stay in the top-level `src/engine/`,
+  `src/execution/`, and `src/market_data/` packages. Stage-specific code
+  belongs in `src/recall/`, `src/ranker/`, and `src/portfolio/`. Shared date
+  and numerical helpers belong in `src/utils/`.
+- Keep `src/backtest/run.py` as the CLI adapter and preserve
+  `backtest.run.run_backtest` for package callers.
+- Concrete runtime wiring belongs in `application.factory`. Do not repeat
+  data source, portfolio, broker, fill, cost, and risk assembly in a new
+  maintained runner.
+- Add maintained runnable tools to the package CLI. Keep ad hoc historical
+  experiments under `archive/legacy_scripts/` and do not add executables to the
+  project root. Do not create standalone scripts or directories for
+  convenience. Place new modules in the existing domain package that owns the
+  behavior, and create a directory only for a stable responsibility that does
+  not fit the current structure. Update the project map and CI when that
+  exceptional case is necessary.
+- Keep strategy code independent of CLI parsing, report file writing, and
+  training jobs. Keep engine code independent of command line arguments and
+  machine specific paths.
+- Follow `docs/DEVELOPMENT.md` for directory ownership, file naming, encoding,
+  and formatting conventions. Update the project map when a responsibility or
+  supported module location changes.
+
+## Data and operations rules
+
+- Keep producer-owned market data, predictions, and models at their external
+  data roots and reference them explicitly from run configurations. Any local
+  data snapshot, cache, log, checkpoint, or generated report belongs under the
+  Git-ignored `output/` directory. Do not create a project-root `data/`
+  directory or put data files under `src/`, `tests/`, `archive/`, or other
+  source/documentation directories. `config/` may contain only configuration
+  files. Common dataset formats are ignored by Git, while tracked source code,
+  documentation, and configuration remain in their domain directories.
+- Do not move, overwrite, or commit local market data, predictions, trained
+  models, logs, checkpoints, or generated reports in a code only change.
+- Do not add training execution to a backtest command. Atropos consumes model
+  artifacts and prediction files produced by Hephaestus-Forge.
+- Before moving a historical script, check `.bat`, `.ps1`, external scheduler,
+  and Python import references. Retained one-off diagnostics belong under
+  `archive/legacy_scripts/`.
+
+## Verification rules
+
+- Keep automated tests offline and deterministic. Use temporary fixtures; do
+  not call QMT, broker accounts, remote data services, or paths under
+  `D:\tool\dataset` from tests.
+- Run `.venv\Scripts\python.exe -m pytest -q`,
+  `.venv\Scripts\python.exe -m compileall -q src`,
+  `.venv\Scripts\python.exe -m ruff format --check .`,
+  and `.venv\Scripts\python.exe -m ruff check src/backtest src/engine src/execution src/market_data src/recall src/ranker src/portfolio src/utils tests`
+  after Python changes. For CLI changes, also run the affected `--help` check;
+  run `--validate-only` only when its configured local data paths are safe to
+  scan.
+- CI runs from `.github/workflows/ci.yml`. Formatting covers the full Python
+  tree. Lint covers maintained package code, tests, and the supported model
+  runner; retained research experiments are outside that maintained check
+  scope.
+- Any change to order or fill semantics, prediction timing, corporate actions,
+  costs, settlement, or missing data policy requires focused regression tests
+  and an entry in `docs/CHANGELOG.md`.
+
+## Handoff requirement
+
+Before handing work to another agent, record the changed files, commands run,
+test results, remaining risks, and any external data or service prerequisite.
+Use the checklist in `docs/AGENT_GUIDE.md`; do not leave unexplained temporary
+files or generated artifacts in the source tree.

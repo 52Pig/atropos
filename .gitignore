@@ -1,0 +1,51 @@
+# Python and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local environments and editor files
+.venv/
+venv/
+.idea/
+.vscode/
+
+# Local research data and generated outputs
+/output/
+data/
+*.csv
+*.parquet
+*.jsonl
+*.ndjson
+*.feather
+*.arrow
+*.orc
+*.avro
+*.h5
+*.hdf5
+*.db
+*.sqlite
+*.sqlite3
+*.xlsx
+*.xls
+*.pkl
+*.pickle
+*.pt
+*.pth
+*.ckpt
+*.npz
+*.npy
+*.tfrecord
+*.tfrecords
+*.json
+!/config/
+!/config/*.json
+config/*.local.json
+
+# Build artifacts
+build/
+dist/
+*.egg-info/

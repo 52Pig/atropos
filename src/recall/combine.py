@@ -1,0 +1,138 @@
+"""Factor combination methods.
+
+Combine multiple factor scores into a single alpha vector using
+various weighting schemes: equal-weight, IC-weighted, ICIR-weighted.
+"""
+
+from abc import ABC, abstractmethod
+from collections import defaultdict
+from datetime import date as DateType
+
+import numpy as np
+
+
+class FactorCombinator(ABC):
+    """Abstract base for factor combination methods."""
+
+    @abstractmethod
+    def combine(
+        self,
+        factor_scores: dict[str, dict[str, float]],
+        timestamp: DateType,
+    ) -> dict[str, float]:
+        """Combine per-symbol factor scores into a single alpha vector.
+
+        Args:
+            factor_scores: {symbol: {factor_name: score}}
+            timestamp: current date
+
+        Returns:
+            {symbol: combined_alpha}
+        """
+        ...
+
+
+class EqualWeight(FactorCombinator):
+    """Equal-weighted combination of factor z-scores."""
+
+    def combine(self, factor_scores, timestamp) -> dict[str, float]:
+        alpha = {}
+        for sym, factors in factor_scores.items():
+            if factors:
+                alpha[sym] = sum(factors.values()) / len(factors)
+            else:
+                alpha[sym] = 0.0
+        return alpha
+
+
+class ICWeighted(FactorCombinator):
+    """Weight factors by their trailing Information Coefficient.
+
+    IC is the correlation between factor values and forward returns.
+    Requires historical factor data to compute trailing IC.
+    """
+
+    def __init__(self, trailing_days: int = 252):
+        self.trailing_days = trailing_days
+        self._ic_history: dict[str, list[float]] = defaultdict(list)
+
+    def update_ic(self, factor_name: str, ic: float) -> None:
+        self._ic_history[factor_name].append(ic)
+        if len(self._ic_history[factor_name]) > self.trailing_days:
+            self._ic_history[factor_name] = self._ic_history[factor_name][-self.trailing_days :]
+
+    def combine(self, factor_scores, timestamp) -> dict[str, float]:
+        # Compute weights from trailing mean IC
+        weights = {}
+        all_scores = list(factor_scores.values())
+        if not all_scores:
+            return {}
+
+        factor_names = list(all_scores[0].keys())
+        for name in factor_names:
+            history = self._ic_history.get(name, [])
+            if history:
+                weights[name] = abs(np.mean(history))
+            else:
+                weights[name] = 1.0 / len(factor_names) if factor_names else 0.0
+
+        total_w = sum(weights.values())
+        if total_w > 0:
+            for name in weights:
+                weights[name] /= total_w
+
+        alpha = {}
+        for sym, factors in factor_scores.items():
+            alpha[sym] = sum(
+                factors.get(name, 0.0) * weights.get(name, 0.0) for name in factor_names
+            )
+        return alpha
+
+
+class ICIRWeighted(FactorCombinator):
+    """Weight factors by Information Coefficient / IC volatility (ICIR).
+
+    ICIR = mean(IC) / std(IC) over trailing window. This penalizes
+    factors with noisy IC series.
+    """
+
+    def __init__(self, trailing_days: int = 252, min_periods: int = 12):
+        self.trailing_days = trailing_days
+        self.min_periods = min_periods
+        self._ic_history: dict[str, list[float]] = defaultdict(list)
+
+    def update_ic(self, factor_name: str, ic: float) -> None:
+        self._ic_history[factor_name].append(ic)
+        if len(self._ic_history[factor_name]) > self.trailing_days:
+            self._ic_history[factor_name] = self._ic_history[factor_name][-self.trailing_days :]
+
+    def combine(self, factor_scores, timestamp) -> dict[str, float]:
+        weights = {}
+        all_scores = list(factor_scores.values())
+        if not all_scores:
+            return {}
+
+        factor_names = list(all_scores[0].keys())
+        for name in factor_names:
+            history = self._ic_history.get(name, [])
+            if len(history) >= self.min_periods:
+                mean_ic = np.mean(history)
+                std_ic = np.std(history, ddof=1)
+                if std_ic > 0:
+                    weights[name] = abs(mean_ic / std_ic)
+                else:
+                    weights[name] = abs(mean_ic)
+            else:
+                weights[name] = 1.0 / len(factor_names) if factor_names else 0.0
+
+        total_w = sum(weights.values())
+        if total_w > 0:
+            for name in weights:
+                weights[name] /= total_w
+
+        alpha = {}
+        for sym, factors in factor_scores.items():
+            alpha[sym] = sum(
+                factors.get(name, 0.0) * weights.get(name, 0.0) for name in factor_names
+            )
+        return alpha
