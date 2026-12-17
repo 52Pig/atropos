@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- CI upgrades pip before editable installation and requires setuptools 64 or newer so fresh Python environments use PEP 660 instead of the incompatible legacy `develop` path.
+
 - 阶段二新增评分前去重上限 `max_merged_candidates`（默认 500），默认 `top_n` 从 50 调整到 20。多路召回评估标准 v1.3 分开考核扩容与满额替换，增量评估增加 500 只预算和独有候选精度等指标。
 
 - 完成 R-17 日内波动率召回历史评估，补记四个独立特征、五路扩容、100/200/300/500 预算、年度与滚动窗口结果及未准入理由。五路保持探索状态，不改变当前仅 `momentum_60_skip_1` 获准上线的决定。
