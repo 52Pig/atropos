@@ -7,8 +7,39 @@ various weighting schemes: equal-weight, IC-weighted, ICIR-weighted.
 from abc import ABC, abstractmethod
 from collections import defaultdict
 from datetime import date as DateType
+from typing import Iterable
 
 import numpy as np
+
+
+DEFAULT_MERGED_CAP = 500
+
+
+def round_robin_candidates(
+    candidates_by_route: dict[str, list[str]], routes: Iterable[str], budget: int
+) -> list[str]:
+    """Merge ranked route lists one item per route per round with stable ties."""
+    if budget < 0:
+        raise ValueError("budget must be non-negative")
+    if budget == 0:
+        return []
+    ordered_routes = tuple(routes)
+    selected = []
+    seen = set()
+    max_rank = max((len(candidates_by_route.get(route, ())) for route in ordered_routes), default=0)
+    for rank in range(max_rank):
+        for route in ordered_routes:
+            route_candidates = candidates_by_route.get(route, ())
+            if rank >= len(route_candidates):
+                continue
+            symbol = route_candidates[rank]
+            if symbol in seen:
+                continue
+            seen.add(symbol)
+            selected.append(symbol)
+            if len(selected) == budget:
+                return selected
+    return selected
 
 
 class FactorCombinator(ABC):

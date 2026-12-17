@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- 阶段二新增评分前去重上限 `max_merged_candidates`（默认 500），默认 `top_n` 从 50 调整到 20。多路召回评估标准 v1.3 分开考核扩容与满额替换，增量评估增加 500 只预算和独有候选精度等指标。
+
+- 完成 R-17 日内波动率召回历史评估，补记四个独立特征、五路扩容、100/200/300/500 预算、年度与滚动窗口结果及未准入理由。五路保持探索状态，不改变当前仅 `momentum_60_skip_1` 获准上线的决定。
+
+- Close the current sell-pressure route study. Record paired G0–G4 stage changes, archive G1–G11, retain G0 only as a research feature, and withdraw the previous preference to continue the absorption G11 route. Add R-17 to independently evaluate upside semivolatility, downside semivolatility, total realized volatility, and early-session decline against the existing v2 labels and fixed-budget flow.
+
+- Add reproducible P0 sell-pressure gate candidates G0–G8 and G2 continuous E/L ranking, evaluate all pre-registered routes against v2 labels and the fixed 100-candidate momentum baseline, and store daily, annual, bootstrap, and HTML results. Restrict comparisons to the research manifest's signal range, stream labels one month at a time, verify the baseline run and target version, and record the 2021–2025 outcome in the recall summary and route pages.
+
+- Revise the sell-pressure recall designs after logic review. Both routes now require positive relative decay, tail pressure below the route's own historical baseline, explicit price-stabilization gates, fixed T-20..T-1 history, complete minute windows, and expanded future-data poisoning tests. Separate tail volume classification from the primary decay score and define one-variable ablations.
+
+- Update both sell-pressure designs to use the observed 13:01 afternoon opening minute, pre-register the initial Q-return floor at 40/54, and detect sustained limit-down trading from six minutes of High/Low/Close equality regardless of traded amount. The PIT-embedded limit field is deferred, so the research runner uses the local daily cache where present and otherwise derives limits from T-day PIT prior close, name status, and date-aware execution rules. Special resumption-day limits remain a documented data limitation.
+
+- Implement the sell-pressure PIT minute research runner, causal T-20 baselines, dual-route G0–G11 coverage tables, daily candidate files, source/code manifests, and fixed v2 label evaluation. The initial minimum valid Q count is pre-registered at 40 of 54 observations; future label metrics do not affect signal generation.
+
 - Add exploratory float activity, close discount and high positive P/E recall factors, offline tests and paired v2 screening results. Published routes remain unchanged.
 
 - Add exploratory locked-price and range momentum recall routes with causal window tests, configuration and v2 paired comparisons. No change to published routes or execution.

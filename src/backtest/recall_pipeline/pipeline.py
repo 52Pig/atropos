@@ -15,6 +15,8 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 
+from recall.combine import round_robin_candidates
+
 from ..application.factory import build_data_source
 from .backtest import run_target_backtest
 from .config import RecallPipelineConfig
@@ -459,8 +461,9 @@ class RecallPipelineRunner:
 
         for index, day in enumerate(dates):
             factor_candidates = {}
-            candidate_sources = {}
+            routes = {}
             for factor_name in factor_names:
+                ranked_symbols = []
                 path = self._factor_day_path(factor_name, day)
                 with path.open("r", encoding="utf-8", newline="") as stream:
                     for row in csv.DictReader(stream):
@@ -468,7 +471,14 @@ class RecallPipelineRunner:
                             continue
                         symbol = row["symbol"]
                         factor_candidates.setdefault(symbol, {})[factor_name] = float(row["score"])
-                        candidate_sources.setdefault(symbol, []).append(factor_name)
+                        ranked_symbols.append((int(row["rank"]), symbol))
+                routes[factor_name] = [symbol for _, symbol in sorted(ranked_symbols)]
+            merged_count = len(factor_candidates)
+            if merged_count > self.config.max_merged_candidates:
+                retained = round_robin_candidates(
+                    routes, sorted(routes), self.config.max_merged_candidates
+                )
+                factor_candidates = {symbol: factor_candidates[symbol] for symbol in retained}
             scores = ranker.score(factor_candidates)
             normalized_scores = {}
             for symbol, score in scores.items():
@@ -504,7 +514,7 @@ class RecallPipelineRunner:
                         "rank": rank,
                         "selected": symbol in selected_symbols,
                         "factor_count": len(factor_candidates[symbol]),
-                        "candidate_factors": "|".join(sorted(candidate_sources.get(symbol, []))),
+                        "candidate_factors": "|".join(sorted(factor_candidates[symbol])),
                     }
                     for rank, (symbol, score) in enumerate(ranked, start=1)
                 ],
@@ -521,6 +531,8 @@ class RecallPipelineRunner:
             session_summaries.append(
                 {
                     "date": day.isoformat(),
+                    "merged_count": merged_count,
+                    "rank_input_count": len(factor_candidates),
                     "candidate_count": len(scores),
                     "selected_count": len(selected),
                     "unallocated_cash_weight": max(0.0, 1.0 - per_name_weight * len(selected)),
@@ -539,7 +551,14 @@ class RecallPipelineRunner:
         )
         write_csv(
             stage_root / "daily_summary.csv",
-            ["date", "candidate_count", "selected_count", "unallocated_cash_weight"],
+            [
+                "date",
+                "merged_count",
+                "rank_input_count",
+                "candidate_count",
+                "selected_count",
+                "unallocated_cash_weight",
+            ],
             session_summaries,
         )
         write_json(
@@ -547,6 +566,8 @@ class RecallPipelineRunner:
             {
                 "model": self.config.selection_model,
                 "top_n": self.config.top_n,
+                "max_merged_candidates": self.config.max_merged_candidates,
+                "candidate_merge": "rank_then_factor_name_unique_v1",
                 "input_factors": [
                     metadata for metadata in self._factor_metadata(selected_factors).values()
                 ],
@@ -1050,6 +1071,8 @@ class RecallPipelineRunner:
                 "stage": stage,
                 "backtest": backtest,
                 "top_n": self.config.top_n,
+                "max_merged_candidates": self.config.max_merged_candidates,
+                "candidate_merge": "rank_then_factor_name_unique_v1",
                 "selection_model": self.config.selection_model,
                 "selection_factor_scope": self.config.selection_factor_scope,
                 "target_invested_weight": self.config.target_invested_weight,

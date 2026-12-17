@@ -1093,6 +1093,46 @@ def test_stage1_parallel_factor_workers_produce_same_daily_artifacts(pipeline_ru
     assert parallel_backtests == serial_backtests
 
 
+def test_merged_cap_before_model_and_stage_identity(pipeline_runner, monkeypatch):
+    config = replace(pipeline_runner.config, selection_factor_scope="all", max_merged_candidates=1)
+    runner = RecallPipelineRunner(config)
+    other = RecallPipelineRunner(replace(config, max_merged_candidates=500))
+    assert other.run_id == runner.run_id
+    assert runner.config_fingerprints["stage2"] != other.config_fingerprints["stage2"]
+    assert config.to_dict()["recall_pipeline"]["max_merged_candidates"] == 1
+    runner.run_stage1()
+    inputs = []
+
+    def score(candidates):
+        inputs.append(candidates)
+        return dict.fromkeys(candidates, 1.0)
+
+    monkeypatch.setattr(
+        "backtest.recall_pipeline.pipeline.build_selection_model",
+        lambda *_: SimpleNamespace(score=score),
+    )
+    runner.run_stage2()
+    assert max(map(len, inputs)) == 1
+    with (runner.run_root / "rank/daily_summary.csv").open(encoding="utf8") as stream:
+        summaries = list(csv.DictReader(stream))
+    assert any(int(row["merged_count"]) > 1 for row in summaries)
+    for day, candidates in zip(runner._signal_dates(), inputs):
+        sources = {}
+        for factor in ("momentum_2", "reversal_2"):
+            with runner._factor_day_path(factor, day).open(encoding="utf8") as stream:
+                for row in csv.DictReader(stream):
+                    if row["side"] == "long" and row["symbol"] in candidates:
+                        sources.setdefault(row["symbol"], {})[factor] = float(row["score"])
+        assert candidates == sources
+
+
+def test_merged_cap_defaults_and_validation(pipeline_runner):
+    assert pipeline_runner.config.max_merged_candidates == 500
+    for invalid in (0, -1, True, 2.5, "500"):
+        with pytest.raises(ValueError, match="max_merged_candidates"):
+            replace(pipeline_runner.config, max_merged_candidates=invalid).validate()
+
+
 def test_stage2_can_explicitly_select_exploratory_factors(pipeline_runner):
     exploratory_config = replace(
         pipeline_runner.config,

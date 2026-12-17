@@ -116,7 +116,9 @@ Copy-Item config\recall_pipeline.example.json config\recall_pipeline.local.json
     "factor_quantile": 0.2,
     "selection_factor_scope": "published",
     "minimum_listing_sessions": 20,
-    "top_n": 50,
+    "candidate_per_factor": 100,
+    "max_merged_candidates": 500,
+    "top_n": 20,
     "maximum_position_weight": 0.05,
     "target_invested_weight": 0.95
   }

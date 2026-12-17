@@ -17,11 +17,13 @@ from typing import Iterable
 
 import numpy as np
 
+from recall.combine import DEFAULT_MERGED_CAP, round_robin_candidates
+
 from .storage import evaluation_output_root, sha256_file, write_csv, write_json
 
 
 DEFAULT_STRATEGIES = ("momentum_60_skip_1", "reversal_5", "reversal_20")
-DEFAULT_BUDGETS = (100, 200, 300)
+DEFAULT_BUDGETS = (100, 200, 300, DEFAULT_MERGED_CAP)
 DEFAULT_BLOCK_LENGTH = 20
 DEFAULT_BOOTSTRAP_ITERATIONS = 2000
 DEFAULT_RANDOM_SEED = 20261216
@@ -33,6 +35,10 @@ NATURAL_FIELDS = [
     "valid_targets",
     "baseline_routes",
     "added_routes",
+    "baseline_evaluable",
+    "augmented_evaluable",
+    "baseline_precision",
+    "augmented_precision",
     "baseline_candidate_count",
     "baseline_hits",
     "baseline_recall",
@@ -42,6 +48,10 @@ NATURAL_FIELDS = [
     "unique_candidates_added",
     "unique_target_hits_added",
     "incremental_recall",
+    "unique_evaluable",
+    "unique_precision",
+    "unique_lift",
+    "repeated_hits",
 ]
 FIXED_FIELDS = [
     "comparison",
@@ -51,12 +61,20 @@ FIXED_FIELDS = [
     "valid_targets",
     "baseline_routes",
     "added_routes",
+    "baseline_evaluable",
+    "augmented_evaluable",
+    "baseline_precision",
+    "augmented_precision",
     "baseline_candidate_count",
     "baseline_hits",
     "baseline_recall",
     "augmented_candidate_count",
     "augmented_hits",
     "augmented_recall",
+    "new_hits",
+    "displaced_hits",
+    "truncated_count",
+    "crossed_cap",
     "net_target_hits",
     "delta_recall",
     "baseline_fill_rate",
@@ -76,31 +94,6 @@ YEAR_FIELDS = [
     "positive_delta_day_fraction",
     "mean_net_target_hits",
 ]
-
-
-def round_robin_candidates(
-    candidates_by_route: dict[str, list[str]], routes: Iterable[str], budget: int
-) -> list[str]:
-    """Merge ranked route lists one item per route per round with stable ties."""
-    if budget < 0:
-        raise ValueError("budget must be non-negative")
-    ordered_routes = tuple(routes)
-    selected = []
-    seen = set()
-    max_rank = max((len(candidates_by_route.get(route, ())) for route in ordered_routes), default=0)
-    for rank in range(max_rank):
-        for route in ordered_routes:
-            route_candidates = candidates_by_route.get(route, ())
-            if rank >= len(route_candidates):
-                continue
-            symbol = route_candidates[rank]
-            if symbol in seen:
-                continue
-            seen.add(symbol)
-            selected.append(symbol)
-            if len(selected) == budget:
-                return selected
-    return selected
 
 
 def block_bootstrap_mean_interval(
@@ -162,7 +155,11 @@ def _manifest_file_hash(manifest: dict, relative: str, root: Path) -> str:
 
 
 def _load_daily_targets(
-    dataset_root: Path, dataset_manifest: dict, candidate_dates: set[str]
+    dataset_root: Path,
+    dataset_manifest: dict,
+    candidate_dates: set[str],
+    *,
+    valid_symbols: dict[str, set[str]] | None = None,
 ) -> tuple[dict, dict, dict, dict]:
     daily_summary_path = dataset_root / "daily_summary.csv"
     summary_hash = _manifest_file_hash(dataset_manifest, "daily_summary.csv", dataset_root)
@@ -193,6 +190,10 @@ def _load_daily_targets(
                 day = row["signal_date"]
                 if day not in valid_days or row["label_status"] != "valid":
                     continue
+                if valid_symbols is not None:
+                    valid_symbols.setdefault(day, set()).add(
+                        row.get("security_id") or row["symbol"]
+                    )
                 if row["recall_target"].lower() == "true":
                     targets_by_day.setdefault(day, set()).add(
                         row.get("security_id") or row["symbol"]
@@ -260,6 +261,15 @@ def _recall(hits: int, target_count: int) -> float | None:
     return hits / target_count if target_count else None
 
 
+def _pool_quality(baseline, augmented, targets, valid):
+    result = {}
+    for key, pool in (("baseline", baseline), ("augmented", augmented)):
+        count = len(valid.intersection(pool))
+        result[f"{key}_evaluable"] = count
+        result[f"{key}_precision"] = _hits(pool, targets) / count if count else None
+    return result
+
+
 def _natural_row(
     comparison: str,
     scope: str,
@@ -269,6 +279,7 @@ def _natural_row(
     valid_targets: int,
     baseline_routes: tuple[str, ...],
     added_routes: tuple[str, ...],
+    valid: set[str],
 ) -> dict:
     baseline = _route_candidate_set(routes, baseline_routes)
     augmented = _route_candidate_set(routes, (*baseline_routes, *added_routes))
@@ -276,7 +287,15 @@ def _natural_row(
     baseline_hits = _hits(baseline, targets)
     augmented_hits = _hits(augmented, targets)
     new_hits = _hits(unique, targets)
+    count = len(unique & valid)
     return {
+        **_pool_quality(baseline, augmented, targets, valid),
+        "unique_evaluable": count,
+        "unique_precision": new_hits / count if count else None,
+        "unique_lift": new_hits * len(valid) / (count * valid_targets)
+        if count and valid_targets
+        else None,
+        "repeated_hits": len(baseline & _route_candidate_set(routes, added_routes) & targets),
         "comparison": comparison,
         "scope": scope,
         "signal_date": day,
@@ -306,6 +325,7 @@ def _fixed_row(
     master_routes: tuple[str, ...],
     baseline_routes: tuple[str, ...],
     added_routes: tuple[str, ...],
+    valid: set[str] | None = None,
 ) -> dict:
     baseline_order = tuple(route for route in master_routes if route in baseline_routes)
     augmented_set = set(baseline_routes) | set(added_routes)
@@ -314,6 +334,11 @@ def _fixed_row(
     augmented = round_robin_candidates(routes, augmented_order, budget)
     baseline_hits = _hits(baseline, targets)
     augmented_hits = _hits(augmented, targets)
+    quality = {}
+    if valid is not None:
+        quality = _pool_quality(baseline, augmented, targets, valid)
+        quality["new_hits"] = len((set(augmented) - set(baseline)) & targets)
+        quality["displaced_hits"] = len((set(baseline) - set(augmented)) & targets)
     return {
         "comparison": comparison,
         "scope": scope,
@@ -328,6 +353,7 @@ def _fixed_row(
         "augmented_candidate_count": len(augmented),
         "augmented_hits": augmented_hits,
         "augmented_recall": _recall(augmented_hits, valid_targets),
+        **quality,
         "net_target_hits": augmented_hits - baseline_hits,
         "delta_recall": (
             (augmented_hits - baseline_hits) / valid_targets if valid_targets else None
@@ -371,6 +397,11 @@ def _comparison_summary(
         sum(value < 0 for value in deltas) / len(deltas) if deltas else None
     )
     if delta_field == "delta_recall":
+        if rows and "crossed_cap" in rows[0]:
+            interval["crossed_cap_days"] = sum(row["crossed_cap"] for row in rows)
+            interval["mean_truncated_count"] = float(
+                np.mean([row["truncated_count"] for row in rows])
+            )
         paired_deltas = [float(row[delta_field]) for row in paired]
         paired_interval = block_bootstrap_mean_interval(
             paired_deltas,
@@ -387,18 +418,38 @@ def _comparison_summary(
             float(np.mean([row["net_target_hits"] for row in usable])) if usable else None
         )
         interval["mean_baseline_fill_rate"] = (
-            float(np.mean([row["baseline_fill_rate"] for row in usable])) if usable else None
+            float(np.mean([row["baseline_fill_rate"] for row in paired])) if paired else None
         )
         interval["mean_augmented_fill_rate"] = (
-            float(np.mean([row["augmented_fill_rate"] for row in usable])) if usable else None
+            float(np.mean([row["augmented_fill_rate"] for row in paired])) if paired else None
         )
     else:
+        if rows and "unique_evaluable" in rows[0]:
+            count = sum(row["unique_evaluable"] for row in rows)
+            interval["unique_evaluable_days"] = sum(row["unique_evaluable"] > 0 for row in rows)
+            interval["micro_unique_precision"] = (
+                sum(row["unique_target_hits_added"] for row in rows) / count if count else None
+            )
         interval["mean_unique_candidates_added"] = (
             float(np.mean([row["unique_candidates_added"] for row in usable])) if usable else None
         )
         interval["mean_unique_target_hits_added"] = (
             float(np.mean([row["unique_target_hits_added"] for row in usable])) if usable else None
         )
+    for field in (
+        "baseline_precision",
+        "augmented_precision",
+        "baseline_recall",
+        "augmented_recall",
+        "unique_precision",
+        "unique_lift",
+        "repeated_hits",
+        "new_hits",
+        "displaced_hits",
+    ):
+        values = [row[field] for row in usable if row.get(field) is not None]
+        if rows and field in rows[0]:
+            interval["mean_" + field] = float(np.mean(values)) if values else None
     return interval
 
 
@@ -480,7 +531,7 @@ def _render_report(summary: list[dict], years: list[dict], manifest: dict) -> st
             "<tr>"
             f"<td>{html.escape(item['comparison'])}</td>"
             f"<td>{html.escape(item['scope'])}</td>"
-            f"<td>{item.get('budget', 'Natural')}</td>"
+            f"<td>{item.get('budget') or 'Natural'}</td>"
             f"<td>{item['observations']}</td>"
             f"<td>{item.get('all_paired_observations', item['observations'])}</td>"
             f"<td>{_percent(item['mean'])}</td>"
@@ -489,7 +540,15 @@ def _render_report(summary: list[dict], years: list[dict], manifest: dict) -> st
             f"<td>{_number(item.get('mean_unique_candidates_added'))}</td>"
             f"<td>{_number(item.get('mean_unique_target_hits_added'))}</td>"
             f"<td>{_percent(item['positive_day_fraction'])}</td>"
-            f"<td>{item.get('mean_net_target_hits', 'NA')}</td>"
+            f"<td>{_number(item.get('mean_net_target_hits'))}</td>"
+            f"<td>{_percent(item.get('mean_unique_precision'))}</td>"
+            f"<td>{_number(item.get('mean_unique_lift'))}</td>"
+            f"<td>{_percent(item.get('mean_baseline_precision'))}</td>"
+            f"<td>{_percent(item.get('mean_augmented_precision'))}</td>"
+            f"<td>{_percent(item.get('mean_baseline_recall'))}</td>"
+            f"<td>{_percent(item.get('mean_augmented_recall'))}</td>"
+            f"<td>{_number(item.get('mean_new_hits'))}</td>"
+            f"<td>{_number(item.get('mean_displaced_hits'))}</td>"
             f"<td>{_percent(item.get('mean_baseline_fill_rate'))}</td>"
             f"<td>{_percent(item.get('mean_augmented_fill_rate'))}</td>"
             "</tr>"
@@ -523,7 +582,7 @@ th{{background:#e9eef1;color:#344854;position:sticky;top:0}} details{{margin:18p
 </style><main><h1>召回策略增量评估</h1>
 <p>Run {html.escape(manifest["run_id"])} · 标签 {html.escape(manifest["dataset_version"])} · 日期 {html.escape(manifest["period"][0])} 至 {html.escape(manifest["period"][1])}</p>
 <p>自然扩容统计加入通道带来的独有候选及达标命中。固定预算主结果只统计基线与实验组都填满预算的交易日，全部配对日期另作敏感性结果。合并按确定性的逐路轮询执行。95% 区间采用连续 20 个交易日移动区块自助法。</p>
-<h2>自然扩容与固定预算增量</h2><table><thead><tr><th>对照</th><th>范围</th><th>预算</th><th>双方填满日</th><th>全部配对日</th><th>主样本平均增量 Recall</th><th>全部配对日平均差</th><th>主样本 95% 区间</th><th>日均独有候选</th><th>日均新增达标命中</th><th>正增量日比例</th><th>日均净增命中</th><th>基线填充</th><th>实验填充</th></tr></thead><tbody>{"".join(table_rows)}</tbody></table>
+<h2>自然扩容与固定预算增量</h2><table><thead><tr><th>对照</th><th>范围</th><th>预算</th><th>双方填满日</th><th>全部配对日</th><th>主样本平均增量 Recall</th><th>全部配对日平均差</th><th>主样本 95% 区间</th><th>日均独有候选</th><th>日均新增达标命中</th><th>正增量日比例</th><th>日均净增命中</th><th>独有精度</th><th>独有 Lift</th><th>基线精度</th><th>实验精度</th><th>基线召回率</th><th>实验召回率</th><th>入池新增命中</th><th>挤出命中</th><th>基线填充</th><th>实验填充</th></tr></thead><tbody>{"".join(table_rows)}</tbody></table>
 <h2>年度稳定性</h2><table><thead><tr><th>对照</th><th>范围</th><th>预算</th><th>年份</th><th>双方填满日</th><th>全部配对日</th><th>基线 Recall</th><th>实验 Recall</th><th>主样本增量 Recall</th><th>全部配对日平均差</th><th>正增量日比例</th><th>日均净增命中</th></tr></thead><tbody>{"".join(year_rows)}</tbody></table>
 <details><summary>实验设计与可复现配置</summary><pre>{methodology}</pre></details>
 <p>本报告是历史数据上的增量研究，不构成发布结论。时间区间已参与策略筛选，因此年份分组不等于独立样本外。</p>
@@ -575,8 +634,9 @@ def evaluate_incremental_recall(
         for daily in candidates_by_day.values():
             for route, names in daily.items():
                 daily[route] = list(dict.fromkeys(aliases.get(s, s) for s in names))
+    valid_symbols = {}
     targets_by_day, valid_labels_by_day, target_counts_by_day, label_hashes = _load_daily_targets(
-        dataset_root, dataset_manifest, set(candidates_by_day)
+        dataset_root, dataset_manifest, set(candidates_by_day), valid_symbols=valid_symbols
     )
     day_keys = sorted(candidates_by_day)
     start_day = date.fromisoformat(f"{day_keys[0][:4]}-{day_keys[0][4:6]}-{day_keys[0][6:8]}")
@@ -612,9 +672,7 @@ def evaluate_incremental_recall(
                     "scope": "all_routes",
                     "baseline_routes": tuple(route for route in all_routes if route != strategy),
                     "added_routes": (strategy,),
-                    "budgets": tuple(
-                        budget for budget in budgets if budget <= top_k * (len(all_routes) - 1)
-                    ),
+                    "budgets": budgets,
                     "master_routes": all_routes,
                 },
                 {
@@ -622,10 +680,8 @@ def evaluate_incremental_recall(
                     "scope": "selected_three",
                     "baseline_routes": tuple(route for route in strategies if route != strategy),
                     "added_routes": (strategy,),
-                    "budgets": tuple(
-                        budget for budget in budgets if budget <= top_k * (len(strategies) - 1)
-                    ),
-                    "master_routes": strategies,
+                    "budgets": budgets,
+                    "master_routes": tuple(sorted(strategies)),
                 },
             ]
         )
@@ -635,7 +691,7 @@ def evaluate_incremental_recall(
             "scope": "all_routes",
             "baseline_routes": other_routes,
             "added_routes": tuple(strategies),
-            "budgets": tuple(budget for budget in budgets if budget <= top_k * len(strategies)),
+            "budgets": budgets,
             "master_routes": all_routes,
         }
     )
@@ -653,6 +709,7 @@ def evaluate_incremental_recall(
                 target_count,
                 comparison["baseline_routes"],
                 comparison["added_routes"],
+                valid_symbols[day],
             )
             natural_rows.append(natural)
             natural_by_day.append(natural)
@@ -668,6 +725,13 @@ def evaluate_incremental_recall(
                     comparison["master_routes"],
                     comparison["baseline_routes"],
                     comparison["added_routes"],
+                    valid_symbols[day],
+                )
+                fixed["truncated_count"] = (
+                    natural["augmented_candidate_count"] - fixed["augmented_candidate_count"]
+                )
+                fixed["crossed_cap"] = int(
+                    natural["baseline_candidate_count"] < budget and fixed["truncated_count"] > 0
                 )
                 fixed_rows.append(fixed)
                 fixed_by_budget[budget].append(fixed)
@@ -705,7 +769,7 @@ def evaluate_incremental_recall(
     dataset_manifest_hash = sha256_file(dataset_root / "manifest.json")
     recall_manifest_hash = sha256_file(recall_dir / "manifest.json")
     methodology = {
-        "design_version": 2,
+        "design_version": 3,
         "selected_strategies": list(strategies),
         "all_run_strategies": list(all_routes),
         "candidate_top_k": top_k,
@@ -763,6 +827,19 @@ def evaluate_incremental_recall(
             "all_paired_mean",
             "all_paired_lower_95",
             "all_paired_upper_95",
+            "mean_baseline_precision",
+            "mean_augmented_precision",
+            "mean_baseline_recall",
+            "mean_augmented_recall",
+            "mean_unique_precision",
+            "mean_unique_lift",
+            "mean_repeated_hits",
+            "mean_new_hits",
+            "mean_displaced_hits",
+            "crossed_cap_days",
+            "mean_truncated_count",
+            "unique_evaluable_days",
+            "micro_unique_precision",
             "mean_unique_candidates_added",
             "mean_unique_target_hits_added",
             "positive_day_fraction",

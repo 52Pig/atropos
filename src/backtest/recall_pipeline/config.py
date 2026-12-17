@@ -9,6 +9,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Optional, Union
 
+from recall.combine import DEFAULT_MERGED_CAP
+
 from ..config import BacktestConfig
 
 
@@ -39,7 +41,8 @@ class RecallPipelineConfig:
     minimum_cross_section: int = 30
     minimum_listing_sessions: int = 20
     candidate_per_factor: int = 100
-    top_n: int = 50
+    top_n: int = 20
+    max_merged_candidates: int = DEFAULT_MERGED_CAP
     maximum_position_weight: float = 0.10
     target_invested_weight: float = 0.95
     selection_model: dict[str, Any] = field(
@@ -102,6 +105,7 @@ class RecallPipelineConfig:
             "minimum_cross_section",
             "minimum_listing_sessions",
             "candidate_per_factor",
+            "max_merged_candidates",
             "top_n",
             "maximum_position_weight",
             "target_invested_weight",
@@ -211,6 +215,8 @@ class RecallPipelineConfig:
             raise ValueError("minimum_cross_section must be at least 3")
         if self.minimum_listing_sessions < 0:
             raise ValueError("minimum_listing_sessions must be non-negative")
+        if type(self.max_merged_candidates) is not int or self.max_merged_candidates <= 0:
+            raise ValueError("max_merged_candidates must be a positive integer")
         if self.candidate_per_factor <= 0 or self.top_n <= 0:
             raise ValueError("candidate_per_factor and top_n must be positive")
         if not 0 < self.maximum_position_weight <= 1:
@@ -254,6 +260,7 @@ class RecallPipelineConfig:
             "minimum_listing_sessions": self.minimum_listing_sessions,
             "candidate_per_factor": self.candidate_per_factor,
             "top_n": self.top_n,
+            "max_merged_candidates": self.max_merged_candidates,
             "maximum_position_weight": self.maximum_position_weight,
             "target_invested_weight": self.target_invested_weight,
             "selection_model": self.selection_model,
