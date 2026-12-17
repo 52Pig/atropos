@@ -8,6 +8,7 @@ Create the local environment and install the project from `D:\software\atropos`:
 
 ```powershell
 python -m venv .venv
+New-Item -ItemType Directory -Force output\build | Out-Null
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,reports,research]"
 ```

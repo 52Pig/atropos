@@ -26,12 +26,14 @@
 
 ```powershell
 cd D:\software\atropos
+New-Item -ItemType Directory -Force output\build | Out-Null
 python -m pip install -e ".[dev]"
 ```
 
 报告绘图和研究扩展可以安装对应 extras：
 
 ```powershell
+New-Item -ItemType Directory -Force output\build | Out-Null
 python -m pip install -e ".[dev,reports,research]"
 ```
 
