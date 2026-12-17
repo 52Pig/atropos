@@ -2,6 +2,8 @@
 
 本目录用来沉淀召回策略定义与实验经验。横向比较先看[效果汇总](SUMMARY.md)，阅读特定策略时进入对应页面，评价口径看[统一实验口径](EVALUATION_METHOD.md)。
 
+所有自然扩容评估必须包含等数量随机扩容对照，具体公式、区间和解释见项目级[召回效果考核](../RECALL_EVALUATION.md)。自然扩容 Recall 增加但随机优势未为正时，不得据此认定策略有选股价值。
+
 所有待研究和已提出的召回思路统一登记在[召回策略需求池](STRATEGY_DEMAND_POOL.md)。需求池用于管理假设、输入依赖和研究状态；进入实现前仍需为该策略编写独立设计文档。
 
 三路策略的逐路独有命中、固定预算、区间估计和年度稳定性见[增量验证结果](INCREMENTAL_RESULTS_2021_2025.md)。
@@ -33,6 +35,7 @@
 
 | 策略方向 | 设计文档 | 状态 |
 |---|---|---|
+| 成交集中度突变 R-20 | [设计与历史评价](intraday_amount_concentration.md) | 当前版本归档、暂停调参；相对等数量随机扩容未证明有优势，仅保留分层线索 |
 | 缩量止跌 `sell_pressure_decay` | [详细设计 v0.6](sell_pressure_decay.md) | 研究结题；当前系列暂停调参，不上线 |
 | 放量承接 `sell_pressure_absorption` | [详细设计 v0.4](sell_pressure_absorption.md) | 研究结题；撤回 G11 保留建议，全系列暂停 |
 | 日内波动率效应基础验证 R-17 | [设计、计算与评估结果](intraday_volatility_effect.md) | 历史探索完成，五路不准入上线；早盘下跌与 G0 作为同类候选 |

@@ -49,6 +49,13 @@ NATURAL_FIELDS = [
     "unique_target_hits_added",
     "incremental_recall",
     "unique_evaluable",
+    "random_sample_count",
+    "random_pool_count",
+    "random_pool_target_count",
+    "random_expected_hits",
+    "random_expected_recall_increment",
+    "random_excess_hits",
+    "random_excess_recall",
     "unique_precision",
     "unique_lift",
     "repeated_hits",
@@ -93,6 +100,13 @@ YEAR_FIELDS = [
     "all_paired_delta_recall_mean",
     "positive_delta_day_fraction",
     "mean_net_target_hits",
+    "mean_random_sample_count",
+    "mean_random_expected_hits",
+    "mean_random_hit_advantage",
+    "mean_random_expected_recall_increment",
+    "mean_random_recall_advantage",
+    "random_hit_advantage_positive_day_fraction",
+    "random_recall_advantage_positive_day_fraction",
 ]
 
 
@@ -216,6 +230,87 @@ def _load_daily_targets(
     )
 
 
+def _comparison_specs(
+    strategies: tuple[str, ...],
+    all_routes: tuple[str, ...],
+    budgets: tuple[int, ...],
+    baseline_routes: tuple[str, ...] | None = None,
+) -> list[dict]:
+    if baseline_routes is not None:
+        baseline = tuple(sorted(set(baseline_routes)))
+        if not baseline or set(baseline) & set(strategies):
+            raise ValueError(
+                "Explicit baseline routes must be non-empty and separate from strategies"
+            )
+        unknown = sorted(set(baseline) - set(all_routes))
+        if unknown:
+            raise ValueError(f"Explicit baseline routes are absent from this run: {unknown}")
+        comparisons = []
+        for strategy in strategies:
+            master = tuple(sorted((*baseline, strategy)))
+            comparisons.append(
+                {
+                    "comparison": f"{strategy}_vs_baseline_{'_'.join(baseline)}",
+                    "scope": "baseline_routes",
+                    "baseline_routes": baseline,
+                    "added_routes": (strategy,),
+                    "budgets": budgets,
+                    "master_routes": master,
+                }
+            )
+        if len(strategies) > 1:
+            comparisons.append(
+                {
+                    "comparison": f"selected_{len(strategies)}_vs_baseline_{'_'.join(baseline)}",
+                    "scope": "baseline_routes",
+                    "baseline_routes": baseline,
+                    "added_routes": tuple(strategies),
+                    "budgets": budgets,
+                    "master_routes": tuple(sorted((*baseline, *strategies))),
+                }
+            )
+        return comparisons
+
+    selected = set(strategies)
+    other_routes = tuple(route for route in all_routes if route not in selected)
+    comparisons = []
+    for strategy in strategies:
+        comparisons.append(
+            {
+                "comparison": f"{strategy}_vs_other_10",
+                "scope": "all_routes",
+                "baseline_routes": tuple(route for route in all_routes if route != strategy),
+                "added_routes": (strategy,),
+                "budgets": budgets,
+                "master_routes": all_routes,
+            }
+        )
+        selected_baseline = tuple(route for route in strategies if route != strategy)
+        if len(strategies) > 1 and selected_baseline:
+            comparisons.append(
+                {
+                    "comparison": f"{strategy}_vs_other_selected",
+                    "scope": "selected_routes",
+                    "baseline_routes": selected_baseline,
+                    "added_routes": (strategy,),
+                    "budgets": budgets,
+                    "master_routes": tuple(sorted(strategies)),
+                }
+            )
+    if len(strategies) > 1 and other_routes:
+        comparisons.append(
+            {
+                "comparison": f"selected_{len(strategies)}_vs_other_routes",
+                "scope": "all_routes",
+                "baseline_routes": other_routes,
+                "added_routes": tuple(strategies),
+                "budgets": budgets,
+                "master_routes": all_routes,
+            }
+        )
+    return comparisons
+
+
 def _load_candidates(
     recall_dir: Path, recall_manifest: dict, route_names: list[str], top_k: int
 ) -> tuple[dict[str, dict[str, list[str]]], str]:
@@ -270,6 +365,45 @@ def _pool_quality(baseline, augmented, targets, valid):
     return result
 
 
+def _random_expansion_metrics(
+    baseline: set[str],
+    added_candidates: set[str],
+    targets: set[str],
+    valid: set[str],
+    valid_target_count: int,
+) -> dict:
+    """Compare added candidates with an equal-size draw from the remaining valid pool."""
+    remaining_pool = valid - baseline
+    added = added_candidates & valid
+    remaining_targets = targets & remaining_pool
+    if remaining_pool:
+        expected_hits = len(added) * len(remaining_targets) / len(remaining_pool)
+    elif not added:
+        expected_hits = 0.0
+    else:
+        expected_hits = None
+    expected_recall = (
+        expected_hits / valid_target_count
+        if expected_hits is not None and valid_target_count
+        else None
+    )
+    actual_hits = len(added & targets)
+    actual_recall = actual_hits / valid_target_count if valid_target_count else None
+    return {
+        "random_sample_count": len(added),
+        "random_pool_count": len(remaining_pool),
+        "random_pool_target_count": len(remaining_targets),
+        "random_expected_hits": expected_hits,
+        "random_expected_recall_increment": expected_recall,
+        "random_excess_hits": (actual_hits - expected_hits if expected_hits is not None else None),
+        "random_excess_recall": (
+            actual_recall - expected_recall
+            if actual_recall is not None and expected_recall is not None
+            else None
+        ),
+    }
+
+
 def _natural_row(
     comparison: str,
     scope: str,
@@ -288,6 +422,7 @@ def _natural_row(
     augmented_hits = _hits(augmented, targets)
     new_hits = _hits(unique, targets)
     count = len(unique & valid)
+    random_metrics = _random_expansion_metrics(baseline, unique, targets, valid, valid_targets)
     return {
         **_pool_quality(baseline, augmented, targets, valid),
         "unique_evaluable": count,
@@ -311,6 +446,7 @@ def _natural_row(
         "unique_candidates_added": len(unique),
         "unique_target_hits_added": new_hits,
         "incremental_recall": _recall(new_hits, valid_targets),
+        **random_metrics,
     }
 
 
@@ -436,6 +572,25 @@ def _comparison_summary(
         interval["mean_unique_target_hits_added"] = (
             float(np.mean([row["unique_target_hits_added"] for row in usable])) if usable else None
         )
+        interval["mean_random_sample_count"] = (
+            float(np.mean([row["random_sample_count"] for row in usable])) if usable else None
+        )
+        interval["mean_random_expected_hits"] = (
+            float(np.mean([row["random_expected_hits"] for row in usable])) if usable else None
+        )
+        interval["mean_random_expected_recall_increment"] = (
+            float(
+                np.mean(
+                    [
+                        row["random_expected_recall_increment"]
+                        for row in usable
+                        if row["random_expected_recall_increment"] is not None
+                    ]
+                )
+            )
+            if usable
+            else None
+        )
     for field in (
         "baseline_precision",
         "augmented_precision",
@@ -451,6 +606,33 @@ def _comparison_summary(
         if rows and field in rows[0]:
             interval["mean_" + field] = float(np.mean(values)) if values else None
     return interval
+
+
+def _daily_difference_summary(
+    rows: list[dict],
+    field: str,
+    *,
+    block_length: int,
+    bootstrap_iterations: int,
+    random_seed: int,
+) -> dict:
+    values = [float(row[field]) for row in rows if row[field] is not None]
+    summary = block_bootstrap_mean_interval(
+        values,
+        block_length=block_length,
+        iterations=bootstrap_iterations,
+        seed=random_seed,
+    )
+    summary["positive_day_fraction"] = (
+        sum(value > 0 for value in values) / len(values) if values else None
+    )
+    summary["zero_day_fraction"] = (
+        sum(value == 0 for value in values) / len(values) if values else None
+    )
+    summary["negative_day_fraction"] = (
+        sum(value < 0 for value in values) / len(values) if values else None
+    )
+    return summary
 
 
 def _year_rows(natural_rows: list[dict], fixed_rows: list[dict]) -> list[dict]:
@@ -511,6 +693,41 @@ def _year_rows(natural_rows: list[dict], fixed_rows: list[dict]) -> list[dict]:
                     if budget is not None and usable
                     else None
                 ),
+                "mean_random_sample_count": (
+                    float(np.mean([row["random_sample_count"] for row in usable]))
+                    if budget is None and usable
+                    else None
+                ),
+                "mean_random_expected_hits": (
+                    float(np.mean([row["random_expected_hits"] for row in usable]))
+                    if budget is None and usable
+                    else None
+                ),
+                "mean_random_hit_advantage": (
+                    float(np.mean([row["random_excess_hits"] for row in usable]))
+                    if budget is None and usable
+                    else None
+                ),
+                "mean_random_expected_recall_increment": (
+                    float(np.mean([row["random_expected_recall_increment"] for row in usable]))
+                    if budget is None and usable
+                    else None
+                ),
+                "mean_random_recall_advantage": (
+                    float(np.mean([row["random_excess_recall"] for row in usable]))
+                    if budget is None and usable
+                    else None
+                ),
+                "random_hit_advantage_positive_day_fraction": (
+                    sum(row["random_excess_hits"] > 0 for row in usable) / len(usable)
+                    if budget is None and usable
+                    else None
+                ),
+                "random_recall_advantage_positive_day_fraction": (
+                    sum(row["random_excess_recall"] > 0 for row in usable) / len(usable)
+                    if budget is None and usable
+                    else None
+                ),
             }
         )
     return results
@@ -567,6 +784,32 @@ def _render_report(summary: list[dict], years: list[dict], manifest: dict) -> st
             f"<td>{_percent(item['all_paired_delta_recall_mean'])}</td>"
             f"<td>{_percent(item['positive_delta_day_fraction'])}</td>"
             f"<td>{item['mean_net_target_hits'] if item['mean_net_target_hits'] is not None else 'NA'}</td>"
+            f"<td>{_number(item['mean_random_sample_count'])}</td>"
+            f"<td>{_number(item['mean_random_expected_hits'])}</td>"
+            f"<td>{_number(item['mean_random_hit_advantage'])}</td>"
+            f"<td>{_percent(item['mean_random_expected_recall_increment'])}</td>"
+            f"<td>{_percent(item['mean_random_recall_advantage'])}</td>"
+            f"<td>{_percent(item['random_hit_advantage_positive_day_fraction'])}</td>"
+            f"<td>{_percent(item['random_recall_advantage_positive_day_fraction'])}</td>"
+            "</tr>"
+        )
+    random_rows = []
+    for item in summary:
+        if item.get("budget") is not None:
+            continue
+        random_rows.append(
+            "<tr>"
+            f"<td>{html.escape(item['comparison'])}</td>"
+            f"<td>{item['random_control_observations']}</td>"
+            f"<td>{_number(item['mean_random_sample_count'])}</td>"
+            f"<td>{_number(item['mean_unique_target_hits_added'])}</td>"
+            f"<td>{_number(item['mean_random_expected_hits'])}</td>"
+            f"<td>{_number(item['mean_random_hit_advantage'])}</td>"
+            f"<td>{_number(item['random_hit_advantage_lower_95'])} to {_number(item['random_hit_advantage_upper_95'])}</td>"
+            f"<td>{_percent(item['mean_random_expected_recall_increment'])}</td>"
+            f"<td>{_percent(item['mean_random_recall_advantage'])}</td>"
+            f"<td>{_percent(item['random_recall_advantage_lower_95'])} to {_percent(item['random_recall_advantage_upper_95'])}</td>"
+            f"<td>{_percent(item['random_hit_advantage_positive_day_fraction'])}</td>"
             "</tr>"
         )
     methodology = html.escape(json.dumps(manifest["methodology"], ensure_ascii=False, indent=2))
@@ -581,9 +824,10 @@ th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){{text-align:left}}
 th{{background:#e9eef1;color:#344854;position:sticky;top:0}} details{{margin:18px 0}} pre{{white-space:pre-wrap;background:white;padding:14px}}
 </style><main><h1>召回策略增量评估</h1>
 <p>Run {html.escape(manifest["run_id"])} · 标签 {html.escape(manifest["dataset_version"])} · 日期 {html.escape(manifest["period"][0])} 至 {html.escape(manifest["period"][1])}</p>
-<p>自然扩容统计加入通道带来的独有候选及达标命中。固定预算主结果只统计基线与实验组都填满预算的交易日，全部配对日期另作敏感性结果。合并按确定性的逐路轮询执行。95% 区间采用连续 20 个交易日移动区块自助法。</p>
+<p>自然扩容增加等数量随机扩容对照。随机对照保留基线候选，并从剩余有效评价股票中按策略新增可评价候选数抽样，报告其精确数学期望，不实际生成随机名单。标签在候选清单冻结后读取，差值区间采用连续 20 个交易日移动区块自助法。</p>
+<h2>等数量随机扩容对照</h2><table><thead><tr><th>对照</th><th>有效日</th><th>随机名额</th><th>策略新增命中</th><th>随机期望命中</th><th>命中优势</th><th>命中优势 95% 区间</th><th>随机期望 Recall 增量</th><th>Recall 优势</th><th>Recall 优势 95% 区间</th><th>命中优势为正的日比例</th></tr></thead><tbody>{"".join(random_rows)}</tbody></table>
 <h2>自然扩容与固定预算增量</h2><table><thead><tr><th>对照</th><th>范围</th><th>预算</th><th>双方填满日</th><th>全部配对日</th><th>主样本平均增量 Recall</th><th>全部配对日平均差</th><th>主样本 95% 区间</th><th>日均独有候选</th><th>日均新增达标命中</th><th>正增量日比例</th><th>日均净增命中</th><th>独有精度</th><th>独有 Lift</th><th>基线精度</th><th>实验精度</th><th>基线召回率</th><th>实验召回率</th><th>入池新增命中</th><th>挤出命中</th><th>基线填充</th><th>实验填充</th></tr></thead><tbody>{"".join(table_rows)}</tbody></table>
-<h2>年度稳定性</h2><table><thead><tr><th>对照</th><th>范围</th><th>预算</th><th>年份</th><th>双方填满日</th><th>全部配对日</th><th>基线 Recall</th><th>实验 Recall</th><th>主样本增量 Recall</th><th>全部配对日平均差</th><th>正增量日比例</th><th>日均净增命中</th></tr></thead><tbody>{"".join(year_rows)}</tbody></table>
+<h2>年度稳定性</h2><table><thead><tr><th>对照</th><th>范围</th><th>预算</th><th>年份</th><th>双方填满日</th><th>全部配对日</th><th>基线 Recall</th><th>实验 Recall</th><th>主样本增量 Recall</th><th>全部配对日平均差</th><th>正增量日比例</th><th>日均净增命中</th><th>随机名额</th><th>随机期望命中</th><th>新增命中优势</th><th>随机期望 Recall 增量</th><th>Recall 优势</th><th>命中优势正日占比</th><th>Recall 优势正日占比</th></tr></thead><tbody>{"".join(year_rows)}</tbody></table>
 <details><summary>实验设计与可复现配置</summary><pre>{methodology}</pre></details>
 <p>本报告是历史数据上的增量研究，不构成发布结论。时间区间已参与策略筛选，因此年份分组不等于独立样本外。</p>
 </main></html>"""
@@ -595,6 +839,7 @@ def evaluate_incremental_recall(
     *,
     output_root: Path | None = None,
     strategies: tuple[str, ...] = DEFAULT_STRATEGIES,
+    baseline_routes: tuple[str, ...] | None = None,
     top_k: int = 100,
     budgets: tuple[int, ...] = DEFAULT_BUDGETS,
     block_length: int = DEFAULT_BLOCK_LENGTH,
@@ -658,43 +903,9 @@ def evaluate_incremental_recall(
         target_count = target_counts_by_day[day]
         day_data[day] = (routes, labels, target_count)
 
-    strategy_set = set(strategies)
-    other_routes = tuple(route for route in all_routes if route not in strategy_set)
     natural_rows = []
     fixed_rows = []
-    comparisons = []
-
-    for strategy in strategies:
-        comparisons.extend(
-            [
-                {
-                    "comparison": f"{strategy}_vs_other_10",
-                    "scope": "all_routes",
-                    "baseline_routes": tuple(route for route in all_routes if route != strategy),
-                    "added_routes": (strategy,),
-                    "budgets": budgets,
-                    "master_routes": all_routes,
-                },
-                {
-                    "comparison": f"{strategy}_vs_other_selected",
-                    "scope": "selected_three",
-                    "baseline_routes": tuple(route for route in strategies if route != strategy),
-                    "added_routes": (strategy,),
-                    "budgets": budgets,
-                    "master_routes": tuple(sorted(strategies)),
-                },
-            ]
-        )
-    comparisons.append(
-        {
-            "comparison": "selected_three_vs_other_routes",
-            "scope": "all_routes",
-            "baseline_routes": other_routes,
-            "added_routes": tuple(strategies),
-            "budgets": budgets,
-            "master_routes": all_routes,
-        }
-    )
+    comparisons = _comparison_specs(strategies, all_routes, budgets, baseline_routes)
 
     for comparison in comparisons:
         natural_by_day = []
@@ -746,6 +957,45 @@ def evaluate_incremental_recall(
             bootstrap_iterations=bootstrap_iterations,
             random_seed=random_seed,
         )
+        hit_advantage = _daily_difference_summary(
+            rows,
+            "random_excess_hits",
+            block_length=block_length,
+            bootstrap_iterations=bootstrap_iterations,
+            random_seed=random_seed,
+        )
+        recall_advantage = _daily_difference_summary(
+            rows,
+            "random_excess_recall",
+            block_length=block_length,
+            bootstrap_iterations=bootstrap_iterations,
+            random_seed=random_seed,
+        )
+        summary.update(
+            {
+                "random_control_observations": hit_advantage["observations"],
+                "mean_random_hit_advantage": hit_advantage["mean"],
+                "random_hit_advantage_lower_95": hit_advantage["lower_95"],
+                "random_hit_advantage_upper_95": hit_advantage["upper_95"],
+                "random_hit_advantage_positive_day_fraction": hit_advantage[
+                    "positive_day_fraction"
+                ],
+                "random_hit_advantage_zero_day_fraction": hit_advantage["zero_day_fraction"],
+                "random_hit_advantage_negative_day_fraction": hit_advantage[
+                    "negative_day_fraction"
+                ],
+                "mean_random_recall_advantage": recall_advantage["mean"],
+                "random_recall_advantage_lower_95": recall_advantage["lower_95"],
+                "random_recall_advantage_upper_95": recall_advantage["upper_95"],
+                "random_recall_advantage_positive_day_fraction": recall_advantage[
+                    "positive_day_fraction"
+                ],
+                "random_recall_advantage_zero_day_fraction": recall_advantage["zero_day_fraction"],
+                "random_recall_advantage_negative_day_fraction": recall_advantage[
+                    "negative_day_fraction"
+                ],
+            }
+        )
         natural_summary.append({**comparison, **summary, "budget": None})
     fixed_summary = []
     for comparison in comparisons:
@@ -769,8 +1019,9 @@ def evaluate_incremental_recall(
     dataset_manifest_hash = sha256_file(dataset_root / "manifest.json")
     recall_manifest_hash = sha256_file(recall_dir / "manifest.json")
     methodology = {
-        "design_version": 3,
+        "design_version": 4,
         "selected_strategies": list(strategies),
+        "explicit_baseline_routes": list(baseline_routes) if baseline_routes else None,
         "all_run_strategies": list(all_routes),
         "candidate_top_k": top_k,
         "budgets": list(budgets),
@@ -780,6 +1031,15 @@ def evaluate_incremental_recall(
         if dataset_manifest["dataset_version"] == "v2"
         else "future_adjusted_close_return_over_5_trading_sessions_strictly_greater_than_3_percent",
         "natural_increment": "new target hits not found in baseline divided by that day's recall-target count",
+        "random_expansion_control": {
+            "candidate_count": "number of new candidates with valid evaluation labels",
+            "sampling_pool": "valid evaluation universe after excluding all baseline candidates",
+            "expected_hits": "candidate_count * remaining_target_count / remaining_universe_count",
+            "hit_advantage": "actual new target hits - expected random new target hits",
+            "recall_advantage": "actual incremental recall - expected random incremental recall",
+            "interpretation": "exact hypergeometric expectation; no random candidates are generated and labels are read only after candidate manifests are frozen",
+            "confidence_interval": "moving-block bootstrap on chronological paired daily differences, using the same block length, iterations, and seed as the recall interval",
+        },
         "fixed_budget_delta": "augmented Recall@B minus baseline Recall@B; compare the same signal days",
         "fixed_budget_primary_sample": "dates when both baseline and augmented candidate lists fill B; all paired dates are reported separately as sensitivity diagnostics",
         "bootstrap": {
@@ -842,6 +1102,22 @@ def evaluate_incremental_recall(
             "micro_unique_precision",
             "mean_unique_candidates_added",
             "mean_unique_target_hits_added",
+            "mean_random_sample_count",
+            "mean_random_expected_hits",
+            "mean_random_expected_recall_increment",
+            "random_control_observations",
+            "mean_random_hit_advantage",
+            "random_hit_advantage_lower_95",
+            "random_hit_advantage_upper_95",
+            "random_hit_advantage_positive_day_fraction",
+            "random_hit_advantage_zero_day_fraction",
+            "random_hit_advantage_negative_day_fraction",
+            "mean_random_recall_advantage",
+            "random_recall_advantage_lower_95",
+            "random_recall_advantage_upper_95",
+            "random_recall_advantage_positive_day_fraction",
+            "random_recall_advantage_zero_day_fraction",
+            "random_recall_advantage_negative_day_fraction",
             "positive_day_fraction",
             "zero_day_fraction",
             "negative_day_fraction",
@@ -911,6 +1187,7 @@ def main(argv=None) -> int:
     parser.add_argument("--dataset-root", type=Path, required=True)
     parser.add_argument("--output-root", type=Path)
     parser.add_argument("--strategies", nargs="+", default=list(DEFAULT_STRATEGIES))
+    parser.add_argument("--baseline-routes", nargs="+")
     parser.add_argument("--top-k", type=int, default=100)
     parser.add_argument("--budgets", nargs="+", type=int, default=list(DEFAULT_BUDGETS))
     parser.add_argument("--block-length", type=int, default=DEFAULT_BLOCK_LENGTH)
@@ -922,6 +1199,7 @@ def main(argv=None) -> int:
         args.dataset_root,
         output_root=args.output_root,
         strategies=tuple(args.strategies),
+        baseline_routes=tuple(args.baseline_routes) if args.baseline_routes else None,
         top_k=args.top_k,
         budgets=tuple(args.budgets),
         block_length=args.block_length,
