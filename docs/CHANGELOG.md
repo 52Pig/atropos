@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add R-20 PIT minute-amount concentration research with a T-1 20-session HHI baseline, 2021–2025 v2 evaluation, B=500 natural-increment and 100/200/300 sensitivity reports, and activity/peak-time diagnostic cohorts. Record positive natural recall expansion with below-random unique-candidate Lift, negative B=100 substitution, and the resulting observe-only decision. Add evaluation recovery from a frozen stage1 run so label post-processing can resume without rescanning PIT partitions.
+
+- Add the mandatory equal-count random expansion baseline to recall increment evaluation. Report exact conditional random hit expectations, actual-minus-random hit and Recall advantages, moving-block confidence intervals, annual slices, and frozen-candidate methodology. Archive the current R-20 definition after its added hits fell below the random expansion expectation.
+
 - CI creates the ignored `output/build` egg-info target, upgrades pip before editable installation, and pins the build backend floor to setuptools 64 for PEP 660. Git attributes now enforce LF checkout to keep Ruff formatting deterministic on Windows runners.
 
 - 阶段二新增评分前去重上限 `max_merged_candidates`（默认 500），默认 `top_n` 从 50 调整到 20。多路召回评估标准 v1.3 分开考核扩容与满额替换，增量评估增加 500 只预算和独有候选精度等指标。

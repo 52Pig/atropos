@@ -1,7 +1,9 @@
+import csv
 import hashlib
 import json
 
 from backtest.recall_pipeline.incremental_evaluation import (
+    _comparison_specs,
     evaluate_incremental_recall,
     _comparison_summary,
     _load_daily_targets,
@@ -23,6 +25,38 @@ def test_round_robin_candidates_is_stable_and_deduplicates_symbols():
         "000003",
         "000002",
     ]
+
+
+def test_single_route_comparison_has_no_empty_selected_baseline():
+    comparisons = _comparison_specs(
+        ("intraday_amount_concentration_shift",),
+        ("intraday_amount_concentration_shift", "momentum_60_skip_1"),
+        (500,),
+    )
+    assert len(comparisons) == 1
+    assert comparisons[0]["baseline_routes"] == ("momentum_60_skip_1",)
+    assert comparisons[0]["added_routes"] == ("intraday_amount_concentration_shift",)
+    assert comparisons[0]["master_routes"] == (
+        "intraday_amount_concentration_shift",
+        "momentum_60_skip_1",
+    )
+
+
+def test_explicit_baseline_compares_each_route_and_the_selected_group():
+    comparisons = _comparison_specs(
+        ("A", "B"),
+        ("A", "B", "momentum"),
+        (100, 500),
+        baseline_routes=("momentum",),
+    )
+
+    assert [row["comparison"] for row in comparisons] == [
+        "A_vs_baseline_momentum",
+        "B_vs_baseline_momentum",
+        "selected_2_vs_baseline_momentum",
+    ]
+    assert all(row["baseline_routes"] == ("momentum",) for row in comparisons)
+    assert comparisons[-1]["added_routes"] == ("A", "B")
 
 
 def test_natural_increment_counts_only_new_target_hits():
@@ -48,6 +82,13 @@ def test_natural_increment_counts_only_new_target_hits():
     assert row["unique_candidates_added"] == 1
     assert row["unique_target_hits_added"] == 1
     assert row["incremental_recall"] == 0.5
+    assert row["random_sample_count"] == 1
+    assert row["random_pool_count"] == 2
+    assert row["random_pool_target_count"] == 1
+    assert row["random_expected_hits"] == 0.5
+    assert row["random_expected_recall_increment"] == 0.25
+    assert row["random_excess_hits"] == 0.5
+    assert row["random_excess_recall"] == 0.25
     assert row["unique_precision"] == 1
     assert row["unique_lift"] == 2
     assert row["repeated_hits"] == 1
@@ -190,6 +231,18 @@ def test_evaluation_keeps_underfilled_500_and_natural_quality(tmp_path):
     )
     assert natural["mean_unique_precision"] == 1
     assert natural["mean_augmented_precision"] == 1 / 3
+    assert natural["mean_random_sample_count"] == 1
+    assert natural["mean_random_expected_hits"] == 1
+    assert natural["mean_random_hit_advantage"] == 0
+    assert natural["mean_random_expected_recall_increment"] == 1
+    assert natural["mean_random_recall_advantage"] == 0
+    assert "等数量随机扩容对照" in (result / "report.html").read_text(encoding="utf-8")
+    daily_rows = list(
+        csv.DictReader((result / "natural_increment_daily.csv").open(encoding="utf-8"))
+    )
+    daily = next(row for row in daily_rows if row["comparison"] == "A_vs_other_selected")
+    assert float(daily["random_expected_hits"]) == 1
+    assert float(daily["random_excess_hits"]) == 0
     fixed = next(
         row
         for row in rows
