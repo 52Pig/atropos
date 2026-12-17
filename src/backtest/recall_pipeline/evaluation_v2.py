@@ -225,9 +225,10 @@ def _day(i, market, states, min_age, top):
     j = np.flatnonzero(ok)
     matured = i + 5 < len(dates)
     signal = dates[i]
-    frame = pd.DataFrame(
-        {"symbol": np.char.zfill(codes[i, j].astype(str), 6), "security_id": symbols[j]}
-    )
+    symbol_values = codes[i, j].astype(str)
+    if j.size:
+        symbol_values = np.char.zfill(symbol_values, 6)
+    frame = pd.DataFrame({"symbol": symbol_values, "security_id": symbols[j]})
     frame["signal_date"] = signal
     frame["signal_close"] = np.round(raw[i, j, 3], 2)
     frame["adv20"] = np.mean(raw[i - 19 : i + 1, j, 5], axis=0) if i >= 19 else np.nan

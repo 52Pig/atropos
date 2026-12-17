@@ -67,6 +67,21 @@ def test_band_rounding():
     assert lower.tolist() == [905, 804, 704, 955]
 
 
+def test_day_without_eligible_symbols_returns_empty_frame():
+    dates = ["2025-01-02", "2025-01-03", "2025-01-06", "2025-01-07", "2025-01-08", "2025-01-09"]
+    symbols = np.array(["000001"])
+    codes = np.zeros((len(dates), 1), dtype=int)
+    raw = np.full((len(dates), 1, 8), np.nan)
+    market = dates, symbols, codes, raw, np.zeros_like(codes), np.full_like(codes, 30), {}
+    states = _execution_states(*market, lambda: None)
+
+    frame, summary = _day(0, market, states, 20, 1)
+
+    assert frame.empty
+    assert list(frame.columns[:2]) == ["symbol", "security_id"]
+    assert summary["evaluation_universe_size"] == 0
+
+
 def test_v2_cross_code_calendar_and_status(tmp_path):
     root = tmp_path / "prepared"
     daily = root / "daily_market"
