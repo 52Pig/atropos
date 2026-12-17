@@ -108,7 +108,9 @@ python -m backtest.recall_pipeline all --config config\recall_pipeline.local.jso
 python -m backtest.recall_pipeline status --config config\recall_pipeline.local.json
 ```
 
-`--force` 会删除并重建所选阶段的产物；重建阶段一也会删除依赖它的阶段二、三结果。修改行情、阶段一因子定义或回测设置会产生新的运行目录。只修改阶段二选股模型、`top_n` 或 `selection_factor_scope` 时，运行身份不变，使用 `run_rank --force` 重建阶段二和阶段三。运行状态命令也会校验并读取行情文件指纹，数据目录较大时需要等待。
+阶段二按[多路召回评估标准](RECALL_EVALUATION.md)合并 long 名单，超过 `max_merged_candidates` 时按名次、通道名称升序轮流去重截断。默认每路最多 100 只，评分输入最多 500 只，评分后最多选 20 只。`rank/daily_summary.csv` 中 `merged_count` 为截断前去重数，`rank_input_count` 为实际评分输入数，`candidate_count` 为模型返回分数的股票数，`selected_count` 为最终选出数。
+
+`--force` 会删除并重建所选阶段的产物；重建阶段一也会删除依赖它的阶段二、三结果。修改行情、阶段一因子定义或回测设置会产生新的运行目录。只修改阶段二选股模型、`max_merged_candidates`、`top_n` 或 `selection_factor_scope` 时，运行身份不变，使用 `run_rank --force` 重建阶段二和阶段三。运行状态命令也会校验并读取行情文件指纹，数据目录较大时需要等待。
 
 ## 阶段一看什么
 
@@ -250,3 +252,36 @@ portfolio/
 - 阶段一的因子分析标签是收盘到未来收盘；实际交易组合由回测引擎根据配置的成交模型决定。
 - 默认选股和仓位方法是透明、可复现的基线，不是预测模型，也不保证盈利。
 - 结果会随行情数据、配置、因子实现或代码版本改变。查看 `manifest.json` 确认本次运行对应的输入。
+
+## 分钟抛压召回研究
+
+`sell_pressure_decay` 与 `sell_pressure_absorption` 通过单独的研究入口读取逐日 PIT 分钟 JSONL。命令按日期流式处理输入，每个信号日仅使用当日分钟数据和此前 20 个交易日历史基准。它不会改写或复制源数据，缓存、逐日候选、覆盖表、版本清单和报告均写入 `output/recall_pipeline/sell_pressure/`。
+
+运行前需要 2021–2025 PIT 分区、本地 Tushare 参考缓存及已经生成的 v2 标签。首轮 Q 最低观测数预登记为 40/54，命令不读取标签来设阈值。先看 `q_valid_return_histogram.csv` 和 G0–G11 覆盖表，再看独立生成的标签评价报告。
+
+```powershell
+.\.venv\Scripts\python.exe -m backtest.sell_pressure_research `
+  --input-root D:\tool\dataset\source_data\quant_data\point-in-time `
+  --references D:\tool\dataset\source_data\tushare\minute_history_dependencies `
+  --dataset-root output\evaluation_datasets\recall_rank_targets\v2 `
+  --start 2021-01-01 --end 2025-12-31 `
+  --min-valid-q-returns 40 --timeout-seconds 7200
+```
+
+完整区间约有 134 GiB 分钟分区。命令每 25 个交易日输出进度，并默认最多运行 7,200 秒。中断或超时会保留 `.building-*` 路径下的失败标记，不能把部分产物当作完成报告。
+
+运行目录为 `output/recall_pipeline/sell_pressure/runs/<run_id>/`：
+
+| 文件 | 用途 |
+|---|---|
+| `recall/coverage_report.html` | 两路 G0–G11 每日有效分数、覆盖率及 500 分数填满 Top100 的天数 |
+| `recall/gate_coverage_daily.csv`、`gate_coverage_summary.csv` | 逐日门槛计数和区间汇总 |
+| `recall/q_valid_return_histogram.csv` | 早段、尾段有效收益观测数分布，不含未来收益 |
+| `recall/data_quality_rejections.csv` | 分钟完整性、上市状态、限价等拒绝原因 |
+| `recall/holdings/` | 两路主分数 D 及预登记 G11 排序对照的每日 Top100 候选 |
+| `evaluations/<evaluation_id>/report.html` | 复用固定 v2 标签流程生成的 Precision、Recall、Lift 与收益诊断 |
+| `recall/manifest.json` | 配置、PIT 分区、参考缓存、代码版本和全部阶段产物校验和 |
+
+Top100 按当前统一规则从每日有效分数中取前 20%，最多 100 只；有效横截面不足 30 只时不生成候选。因此至少 500 只有效分数的日子才能填满 100 个名额。单路候选评价不等同于真实成交账户回测，标签报告中的收益只作为离线召回质量诊断。
+
+2021–2025 的抛压门槛评估和 R-17 日内波动率评价均已完成。抛压研究结果位于 `output/recall_pipeline/sell_pressure/runs/sell_pressure_20210101_20251231_20261217T005946Z_96fe405c/`，完整门槛报告为 `evaluations/gate_p0/f06d746d334dd232/report.html`。R-17 多路评估结果位于 `output/recall_pipeline/intraday_volatility/runs/intraday_volatility_20210101_20251231_20261217T033211Z_b29dc540/evaluations/multiroute_pool_v2/cb8f2119c50829c9/`。两项研究均不改变当前仅 `momentum_60_skip_1` 获准上线的决定。R-17 五路自然扩容增加 Recall，但降低 Precision；B=100 固定预算增量为负，B=200/300/500 没有双方共同满额日。未来分区污染测试和供应商回填审计仍未完成。方法和准入理由见[召回策略效果汇总](recall/SUMMARY.md)及[R-17 研究结果](recall/intraday_volatility_effect.md)。

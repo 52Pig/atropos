@@ -155,7 +155,8 @@ date,open,high,low,close,volume,amount,adj_factor
 | `minimum_cross_section` | 计算 IC 和分组收益所需的最小股票数 |
 | `minimum_listing_sessions` | 新股进入因子股票池前需要的上市交易日数 |
 | `candidate_per_factor` | 每个因子每日最多写出的候选数量 |
-| `top_n` | 阶段二每日选出的股票数量 |
+| `max_merged_candidates` | 正整数，默认为 500。阶段二在评分前限制每日去重候选数，不足时不补齐 |
+| `top_n` | 阶段二评分后最多选出的股票数，默认 20，显式配置优先 |
 | `maximum_position_weight` | 阶段三单只股票仓位上限，也受根节点风险限制影响 |
 | `target_invested_weight` | 阶段三目标股票投资比例，剩余为现金 |
 | `selection_model` | 阶段二选择模型类型和版本 |

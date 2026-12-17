@@ -26,12 +26,14 @@
 
 ```powershell
 cd D:\software\atropos
+New-Item -ItemType Directory -Force output\build | Out-Null
 python -m pip install -e ".[dev]"
 ```
 
 报告绘图和研究扩展可以安装对应 extras：
 
 ```powershell
+New-Item -ItemType Directory -Force output\build | Out-Null
 python -m pip install -e ".[dev,reports,research]"
 ```
 
@@ -116,7 +118,9 @@ Copy-Item config\recall_pipeline.example.json config\recall_pipeline.local.json
     "factor_quantile": 0.2,
     "selection_factor_scope": "published",
     "minimum_listing_sessions": 20,
-    "top_n": 50,
+    "candidate_per_factor": 100,
+    "max_merged_candidates": 500,
+    "top_n": 20,
     "maximum_position_weight": 0.05,
     "target_invested_weight": 0.95
   }

@@ -7,6 +7,7 @@ Use Python 3.9 or newer. Keep the local environment in the Git-ignored
 
 ```powershell
 python -m venv .venv
+New-Item -ItemType Directory -Force output\build | Out-Null
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 .\.venv\Scripts\python.exe -m pip install -e ".[dev,reports,research]"
 ```

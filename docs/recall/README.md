@@ -29,6 +29,14 @@
 | `value_bp` | [账面市值比 B/P](value_bp.md) |
 | `value_ep_ttm` | [TTM 盈利收益率 E/P](value_ep_ttm.md) |
 
+## 研究路线与设计
+
+| 策略方向 | 设计文档 | 状态 |
+|---|---|---|
+| 缩量止跌 `sell_pressure_decay` | [详细设计 v0.6](sell_pressure_decay.md) | 研究结题；当前系列暂停调参，不上线 |
+| 放量承接 `sell_pressure_absorption` | [详细设计 v0.4](sell_pressure_absorption.md) | 研究结题；撤回 G11 保留建议，全系列暂停 |
+| 日内波动率效应基础验证 R-17 | [设计、计算与评估结果](intraday_volatility_effect.md) | 历史探索完成，五路不准入上线；早盘下跌与 G0 作为同类候选 |
+
 新策略进入开发前先查需求池和现有策略索引，避免重复定义。策略状态和结果以[效果汇总](SUMMARY.md)为准。
 
 ## 维护约定
