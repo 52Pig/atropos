@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- CI creates the ignored `output/build` egg-info target and upgrades pip before editable installation; the build backend requires setuptools 64 or newer for PEP 660.
+- CI creates the ignored `output/build` egg-info target, upgrades pip before editable installation, and pins the build backend floor to setuptools 64 for PEP 660. Git attributes now enforce LF checkout to keep Ruff formatting deterministic on Windows runners.
 
 - 阶段二新增评分前去重上限 `max_merged_candidates`（默认 500），默认 `top_n` 从 50 调整到 20。多路召回评估标准 v1.3 分开考核扩容与满额替换，增量评估增加 500 只预算和独有候选精度等指标。
 
