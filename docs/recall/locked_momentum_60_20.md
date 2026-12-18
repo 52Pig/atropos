@@ -39,4 +39,4 @@ T 日收盘后，在项目当日可交易池内取连续 62 个交易日。P 是
 .\.venv\Scripts\python.exe -m backtest.recall_pipeline.label_evaluation --recall-dir <运行目录>/recall --dataset-root output/evaluation_datasets/recall_rank_targets/v2
 ```
 
-运行根目录为 `output/recall_pipeline/pit_momentum_2021_2025/runs/locked_momentum_v2_2021_2025/8c6a7e02bb2835002278`。代码及输入指纹见 run_manifest.json。配对实验位于 evaluations/v2_paired_top100，早期复核位于 evaluations/historical_2016_2019，均为本次单独分析产物。前者的 comparison.csv 使用百分数、百分点与倍数，new 表示单路替换，mix 表示固定预算合并。
+该路线的运行目录、代码及输入指纹已完成审阅，历史配对实验结果保留在本文。对应旧的 output 运行产物已清理。

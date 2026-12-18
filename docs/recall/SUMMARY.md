@@ -98,7 +98,7 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 
 当前结果不能证明上述信号失效的因果机制。高波动股票可能更容易触及 v2 右尾标签、G0 可能主要代理波动率、抛压过滤可能排除右尾机会，以及放量 G11 在扩大候选规模后效果减弱，均是后续可证伪的解释。下一项 P0 是分别评价上行波动、下行波动、总波动和早盘跌幅，再据证据决定是否设计组合。具体方案见[日内波动率效应基础验证](intraday_volatility_effect.md)。
 
-运行目录为 `output/recall_pipeline/sell_pressure/runs/sell_pressure_20210101_20251231_20261217T005946Z_96fe405c/`，门槛报告为 `evaluations/gate_p0/f06d746d334dd232/report.html`。每日、年度和配对结果分别在同目录的 `single_route_daily.csv`、`single_route_summary.csv`、`fixed_budget_daily.csv`、`fixed_budget_summary.csv`、`annual_stability.csv`。manifest 固定了标签、基线、候选文件校验和、预算、bootstrap 参数和代码 SHA-256。各分支的详细逻辑与结果见[缩量止跌](sell_pressure_decay.md)及[放量承接](sell_pressure_absorption.md)。
+抛压门槛实验的每日、年度、配对结果和 manifest 已完成审阅，详细逻辑与结果见[缩量止跌](sell_pressure_decay.md)及[放量承接](sell_pressure_absorption.md)。对应旧运行产物已清理，不影响文档中的历史结论。
 
 ## 本次实验
 
@@ -195,4 +195,4 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 
 **准入决定**　五路波动率特征均不准入正式召回。当前正式路线另包括 `momentum_60_skip_1` 和 R-18 OLS v1.0.0。R-17 五路自然扩容降低池子 Precision，B=100 固定预算增量为负，高预算没有共同满额对照；该区间也不是独立样本外，未来污染测试和供应商历史回填审计未完成。早盘下跌与 G0 应视为高度相似的一类，若继续做排序验证只保留一路。
 
-详细指标、年度和滚动 252 日窗口见[日内波动率研究结果](intraday_volatility_effect.md)。本地可复现报告位于 `output/recall_pipeline/intraday_volatility/runs/intraday_volatility_20210101_20251231_20261217T033211Z_b29dc540/evaluations/multiroute_pool_v2/cb8f2119c50829c9/`，产物不提交 Git。
+详细指标、年度和滚动 252 日窗口见[日内波动率研究结果](intraday_volatility_effect.md)。旧的本地运行产物已清理，文档保留完整历史结论。

@@ -130,6 +130,6 @@ B=100、200、300 仅作敏感性结果，不能代替 B=500 的主目标。若 
 
 ## 复现与维护
 
-代码位于 `src/recall/recall_intraday_concentration.py` 和 `src/backtest/recall_pipeline/intraday_concentration_research.py`。研究候选、逐日覆盖、数据质量、manifest 和 HTML/CSV 评价写入 `output/recall_pipeline/intraday_concentration/runs/<run_id>/`。本次 run 为 `intraday_concentration_20210101_20251231_20261217T092540Z_94368948`，主报告位于该 run 的 `evaluations/single_route_v2/7e6d5d2a539f0d0/report.html`，最新增量报告位于 `evaluations/incremental_v2/d786eb01e61a4fc1/report.html`。早期生成的增量报告因包含空基线对照，已在其目录标记为 `SUPERSEDED.json`。分层日表、汇总表和口径说明位于 `evaluations/concentration_cohorts_v2/`。PIT 源数据只读。
+代码位于 `src/recall/recall_intraday_concentration.py` 和 `src/backtest/recall_pipeline/intraday_concentration_research.py`。该版本的候选、逐日覆盖、数据质量和评价结果已完成并归档，详细结论见本页和[效果汇总](SUMMARY.md)。对应 `output/recall_pipeline/intraday_concentration/` 运行产物已清理，PIT 源数据只读。
 
 完成历史实验后，将 R-20 状态和结果更新到需求池与[效果汇总](SUMMARY.md)。当前结果仅限已参与研究筛选的历史区间，不构成独立样本外或上线结论。

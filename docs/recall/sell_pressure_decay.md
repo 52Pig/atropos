@@ -258,7 +258,7 @@ G0–G11 覆盖表显示，平均有效分数从 G2 的 1,412 只降至 G3 的 4
 
 本轮是候选标签评价，没有运行 Atropos 账户成交模拟；账户年化、最大回撤和 Sharpe 在 HTML 中为 NA。该结果不能宣称为账户回测收益。PIT 供应商历史修订风险仍未验证，缺少特殊复牌限价规则的证券在 G8 作未知处理。
 
-覆盖报告位于 `output/recall_pipeline/sell_pressure/runs/sell_pressure_20210101_20251231_20261216T134609Z_0cfb3979/recall/coverage_report.html`，v2 标签评价位于 `output/recall_pipeline/sell_pressure/runs/sell_pressure_20210101_20251231_20261216T134609Z_0cfb3979/evaluations/aeb0c03f6cb2b013/report.html`。运行输入、代码与产物 SHA-256 记录在同目录的 `recall/manifest.json` 及 evaluation `manifest.json`。
+覆盖报告、v2 标签评价和 manifest 已完成审阅，详细结论保留在本文。对应旧的 output 运行产物已清理。
 
 ## 12. P0 门槛实验结果
 
@@ -266,7 +266,7 @@ G0–G11 覆盖表显示，平均有效分数从 G2 的 1,412 只降至 G3 的 4
 
 加入 `momentum_60_skip_1` 并按 100 只轮流排序预算比较时，缩量 G10 的满额日 Delta Recall@100 为 -0.285 pp，95% 20 日区块 bootstrap 区间为 [-0.372, -0.205] pp，净减少 1,195 次目标命中；G11 为 -0.283 pp，区间 [-0.371, -0.200] pp，净减少 1,160 次。两个版本五个年度的满额日增量均为负。缩量分支不应加入当前正式召回组合。
 
-P0 全部阶段的单路与配对结果、样本定义及复现信息见[汇总页的抛压门槛实验](SUMMARY.md#抛压策略-p0-门槛实验)和本地报告 `output/recall_pipeline/sell_pressure/runs/sell_pressure_20210101_20251231_20261217T005946Z_96fe405c/evaluations/gate_p0/f06d746d334dd232/report.html`。本次按时间顺序处理 T 日及之前 PIT 分区，但没有执行未来分区篡改测试；完整未来污染测试仍是待验证项。
+P0 全部阶段的单路与配对结果、样本定义及复现信息见[汇总页的抛压门槛实验](SUMMARY.md#抛压策略-p0-门槛实验)和本文记录。本次按时间顺序处理 T 日及之前 PIT 分区，但没有执行未来分区篡改测试；完整未来污染测试仍是待验证项。
 
 ## 13. 最终研究结论
 
