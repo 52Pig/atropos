@@ -98,20 +98,24 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 
 当前结果不能证明上述信号失效的因果机制。高波动股票可能更容易触及 v2 右尾标签、G0 可能主要代理波动率、抛压过滤可能排除右尾机会，以及放量 G11 在扩大候选规模后效果减弱，均是后续可证伪的解释。下一项 P0 是分别评价上行波动、下行波动、总波动和早盘跌幅，再据证据决定是否设计组合。具体方案见[日内波动率效应基础验证](intraday_volatility_effect.md)。
 
-运行目录为 `output/recall_pipeline/sell_pressure/runs/sell_pressure_20210101_20251231_20261217T005946Z_96fe405c/`，门槛报告为 `evaluations/gate_p0/f06d746d334dd232/report.html`。每日、年度和配对结果分别在同目录的 `single_route_daily.csv`、`single_route_summary.csv`、`fixed_budget_daily.csv`、`fixed_budget_summary.csv`、`annual_stability.csv`。manifest 固定了标签、基线、候选文件校验和、预算、bootstrap 参数和代码 SHA-256。各分支的详细逻辑与结果见[缩量止跌](sell_pressure_decay.md)及[放量承接](sell_pressure_absorption.md)。
+抛压门槛实验的每日、年度、配对结果和 manifest 已完成审阅，详细逻辑与结果见[缩量止跌](sell_pressure_decay.md)及[放量承接](sell_pressure_absorption.md)。对应旧运行产物已清理，不影响文档中的历史结论。
 
 ## 本次实验
 
 ### 当前准入决定
 
-截至 2026-12-16，当前只有 `momentum_60_skip_1` 获准进入上线流程；另外 10 路策略的当前实现均已淘汰。此项是最新策略准入决定，优先于下方历史实验时写下的研究建议。表中回测数字仍是标签 v1 的历史结果，不能解释成 v2 实测或实盘收益。
+截至 2026-12-18，`momentum_60_skip_1` 与 `intraday_price_elasticity_ols` 纳入正式召回配置。OLS 的发布依据为用户明确决定，完整 v2 评价同时显示其自然扩容后 Precision 低于动量基线，当前未形成 B=500 共同满额替换样本。其他已评估路线维持原淘汰决定。发布状态不替代效果指标或样本外验证。
 
 | 准入状态 | 策略 |
 |---|---|
-| 可上线 | `momentum_60_skip_1` |
+| 可上线 | `momentum_60_skip_1`、`intraday_price_elasticity_ols` |
 | 淘汰当前版本 | `reversal_5`、`reversal_20`、`illiquidity_20`、`low_turnover_20`、`value_bp`、`small_size`、`low_volatility_20`、`value_ep_ttm`、`low_beta_60`、`rsi_reversal_14` |
 
 “淘汰当前版本”保留历史文件和结果作为经验，不代表禁止将来提出公式、输入或参数不同的新版本。上线执行仍需遵循正式因子版本与 release 记录契约。
+
+### R-18 OLS 发布证据
+
+用户于 2026-12-18 明确批准 `intraday_price_elasticity_ols` v1.0.0 纳入正式召回配置。2021–2025 v2 自然扩容下，动量 + OLS 相对仅动量将日均候选从 96.96 增至 186.10，Recall 从 3.25% 升至 5.60%，F1 从 5.22% 升至 7.83%，Precision 从 19.37% 降至 17.91%。OLS 独有候选 Precision 为 16.03%，区间随机扩容优势为正。研究区间已经参与筛选，且 B=500 双方共同满额样本为零，因此发布决定记录为用户准入，不代表独立样本外证明。
 
 | 项目 | 值 |
 |---|---|
@@ -145,7 +149,7 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 | `low_beta_60` | 25.34% | 2.43% | 1.18 | 3.86% | -0.31% | +4.95% | -26.91% | +0.16 | 淘汰当前版本 |
 | `rsi_reversal_14` | 23.17% | 1.80% | 0.87 | 0.95% | -0.11% | +0.92% | -43.16% | -0.05 | 淘汰当前版本 |
 
-回测表格记录标签 v1 的历史实验数据；“当前准入”列记录 2026-12-16 的最新决定。两者是不同信息。每个策略的具体公式和结果解释见[策略索引](README.md#策略索引)。
+回测表格记录标签 v1 的历史实验数据；“当前准入”列反映现行准入状态，R-18 OLS 的 v2 发布证据单独列在上方。两者的标签版本和候选口径不同，不能直接拼接比较。每个策略的具体公式和结果解释见[策略索引](README.md#策略索引)。
 
 ## 增量与固定预算补测
 
@@ -189,6 +193,6 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 
 固定预算下，五路并入动量后 B=100 的 ΔRecall 为 -0.429 pp，95% 区间 [-0.622, -0.253] pp，日均净减少 1.97 个命中。预算 200、300、500 均无双方共同满额日，动量基线最多只有 100 只，不能将全部配对日正差值解释为等额替换改善。五路池在 B=500 时平均只填充 57.11%，实际没有触及上限。
 
-**准入决定**　五路波动率特征均不准入正式召回。唯一已批准上线的通道仍为 `momentum_60_skip_1`。理由是 B=100 固定预算增量为负、自然扩容降低池子 Precision、高预算无满额对照，且尚未验证扩容池进入 ranker 后 Top20 的表现；该区间也不是独立样本外，未来污染测试和供应商历史回填审计未完成。早盘下跌与 G0 应视为高度相似的一类，若继续做排序验证只保留一路。
+**准入决定**　五路波动率特征均不准入正式召回。当前正式路线另包括 `momentum_60_skip_1` 和 R-18 OLS v1.0.0。R-17 五路自然扩容降低池子 Precision，B=100 固定预算增量为负，高预算没有共同满额对照；该区间也不是独立样本外，未来污染测试和供应商历史回填审计未完成。早盘下跌与 G0 应视为高度相似的一类，若继续做排序验证只保留一路。
 
-详细指标、年度和滚动 252 日窗口见[日内波动率研究结果](intraday_volatility_effect.md)。本地可复现报告位于 `output/recall_pipeline/intraday_volatility/runs/intraday_volatility_20210101_20251231_20261217T033211Z_b29dc540/evaluations/multiroute_pool_v2/cb8f2119c50829c9/`，产物不提交 Git。
+详细指标、年度和滚动 252 日窗口见[日内波动率研究结果](intraday_volatility_effect.md)。旧的本地运行产物已清理，文档保留完整历史结论。

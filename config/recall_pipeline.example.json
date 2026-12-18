@@ -29,11 +29,31 @@
     "factors": [
       {
         "script": "recall_momentum",
-        "name": "momentum_20_skip_1",
-        "status": "exploratory",
+        "name": "momentum_60_skip_1",
+        "status": "published",
+        "version": "1.0.0",
+        "release": {
+          "released_at": "2026-12-18",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/SUMMARY.md#current-admission-decision"
+        },
         "params": {
-          "days": 20,
+          "days": 60,
           "skip_recent": 1
+        }
+      },
+      {
+        "script": "recall_intraday_price_elasticity_ols",
+        "name": "intraday_price_elasticity_ols",
+        "status": "published",
+        "version": "1.0.0",
+        "release": {
+          "released_at": "2026-12-18",
+          "approved_by": "用户明确批准",
+          "evidence": "R-18 v0.5.1 and run intraday_price_elasticity_20210101_20251231_20261218T030203Z_8358b49c"
+        },
+        "params": {
+          "minute_data_root": "D:/tool/dataset/source_data/quant_data/point-in-time"
         }
       },
       {

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- Publish the R-18 raw-OLS route as `intraday_price_elasticity_ols` v1.0.0 by explicit user decision. Add a Stage 1 factor adapter that uses only PIT minute partitions, preserves the positive-score Top100 rule, and fingerprints the run's minute partitions with its market inputs. Record the historical Precision trade-off in the strategy summary and release evidence.
+
+- Implement R-18 Pearson and raw-OLS independent candidate routes with fixed positive-score Top100 selection, Stage 1 manifests, single-route v2 metrics, B=100/200/300/500 incremental evaluation, equal-count random expansion controls, annual stability, and moving-block confidence intervals. Complete the 2021–2025 run. The routes remain exploratory and are not admitted to the formal recall pool.
+
+- Extend the multi-route recall evaluation standard with mandatory B=500 natural-expansion Precision, Recall, F1, candidate five-day forward return, cumulative diagnostic return, and maximum drawdown. Add the reproducible frozen-output metrics command and report for R-18.
+
+- Clarify the R-18 v0.5.1 market-session boundary. Exclude the 14:57–15:00 closing auction from all 236 continuous-auction minute slots and leave only the minute start/end timestamp semantics for production-contract confirmation.
+
+- Close the R-18 design review at v0.5.0. Fix empty market cross-sections and add deterministic audit tests. Record the fifth-review design approval while keeping parameter freeze and A2 rerun blocked on the minute timestamp production contract. Do not run the label-free A2 rerun or performance backtest before that contract is confirmed.
+
+- Revise the R-15 research design after the third review as v0.3.1. Fix signal-specific matching variables and control-pool exclusion, distinguish formal admission criteria from conditional-matching diagnostics, unify A1/A2 cutoffs, define unknown-label scope, and require three-age diagnostics. Strategy freeze, full backtest, and release remain blocked.
+
+- Add the R-18 intraday price-elasticity design proposal for review. No strategy implementation or backtest is included.
+
+- Complete the R-18 label-free PIT coverage audit for 2021–2025. Record field and amount-unit checks, historical same-slot coverage distributions, label-access safeguards, slope stability diagnostics, and the unresolved timestamp interval and CSI 300 coverage limitations. No strategy implementation or backtest is included.
+
+- Revise R-18 after the second review. Prioritize standardized Pearson price-volume correlation, retain raw OLS as an independent comparison, correct incomplete-minute coverage reporting, and pre-register m=18, N_min=180, positive-score natural candidates, zero-return diagnostics, and a cross-sectional market proxy for the next label-free audit. Strategy implementation and performance evaluation remain blocked on timestamp-contract confirmation and parameter freeze.
+
+- Complete the R-18 A2 label-free audit on 65 sampled dates with m=18, N_min=180, Pearson/OLS diagnostics, quadrant contributions, return decomposition, per-security leave-one-minute stability, global same-slot deletion, and a cross-sectional market proxy. Record low Pearson single-point sign flips, fixed-slot Top100 retention, persistent intraday-return exposure, and the unresolved timestamp/14:57 contract. No labels, performance metrics, strategy implementation, or parameter freeze are included.
+
+- Apply the fourth-review corrections to the R-18 audit entry point. Use a consistent centered OLS slope, fixed 09:31-to-14:56 intraday-return diagnostics, reject duplicate-minute security-days and prevent them from entering history, and add trimmed-mean and breadth market diagnostics. Keep the timestamp contract as the only freeze blocker and retain the approximately 60.2% per-security deletion Top100 retention as a known stability risk.
+
 - Add R-20 PIT minute-amount concentration research with a T-1 20-session HHI baseline, 2021–2025 v2 evaluation, B=500 natural-increment and 100/200/300 sensitivity reports, and activity/peak-time diagnostic cohorts. Record positive natural recall expansion with below-random unique-candidate Lift, negative B=100 substitution, and the resulting observe-only decision. Add evaluation recovery from a frozen stage1 run so label post-processing can resume without rescanning PIT partitions.
 
 - Add the mandatory equal-count random expansion baseline to recall increment evaluation. Report exact conditional random hit expectations, actual-minus-random hit and Recall advantages, moving-block confidence intervals, annual slices, and frozen-candidate methodology. Archive the current R-20 definition after its added hits fell below the random expansion expectation.

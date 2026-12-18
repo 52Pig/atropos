@@ -255,7 +255,7 @@ portfolio/
 
 ## 分钟抛压召回研究
 
-`sell_pressure_decay` 与 `sell_pressure_absorption` 通过单独的研究入口读取逐日 PIT 分钟 JSONL。命令按日期流式处理输入，每个信号日仅使用当日分钟数据和此前 20 个交易日历史基准。它不会改写或复制源数据，缓存、逐日候选、覆盖表、版本清单和报告均写入 `output/recall_pipeline/sell_pressure/`。
+`sell_pressure_decay` 与 `sell_pressure_absorption` 曾通过单独的研究入口读取逐日 PIT 分钟 JSONL。命令按日期流式处理输入，每个信号日仅使用当日分钟数据和此前 20 个交易日历史基准。历史运行产物已清理，失败版本和准入结论保留在对应策略文档。
 
 运行前需要 2021–2025 PIT 分区、本地 Tushare 参考缓存及已经生成的 v2 标签。首轮 Q 最低观测数预登记为 40/54，命令不读取标签来设阈值。先看 `q_valid_return_histogram.csv` 和 G0–G11 覆盖表，再看独立生成的标签评价报告。
 
@@ -270,7 +270,7 @@ portfolio/
 
 完整区间约有 134 GiB 分钟分区。命令每 25 个交易日输出进度，并默认最多运行 7,200 秒。中断或超时会保留 `.building-*` 路径下的失败标记，不能把部分产物当作完成报告。
 
-运行目录为 `output/recall_pipeline/sell_pressure/runs/<run_id>/`：
+历史运行目录曾使用 `output/recall_pipeline/sell_pressure/runs/<run_id>/`，当前产物已清理：
 
 | 文件 | 用途 |
 |---|---|
@@ -284,4 +284,4 @@ portfolio/
 
 Top100 按当前统一规则从每日有效分数中取前 20%，最多 100 只；有效横截面不足 30 只时不生成候选。因此至少 500 只有效分数的日子才能填满 100 个名额。单路候选评价不等同于真实成交账户回测，标签报告中的收益只作为离线召回质量诊断。
 
-2021–2025 的抛压门槛评估和 R-17 日内波动率评价均已完成。抛压研究结果位于 `output/recall_pipeline/sell_pressure/runs/sell_pressure_20210101_20251231_20261217T005946Z_96fe405c/`，完整门槛报告为 `evaluations/gate_p0/f06d746d334dd232/report.html`。R-17 多路评估结果位于 `output/recall_pipeline/intraday_volatility/runs/intraday_volatility_20210101_20251231_20261217T033211Z_b29dc540/evaluations/multiroute_pool_v2/cb8f2119c50829c9/`。两项研究均不改变当前仅 `momentum_60_skip_1` 获准上线的决定。R-17 五路自然扩容增加 Recall，但降低 Precision；B=100 固定预算增量为负，B=200/300/500 没有双方共同满额日。未来分区污染测试和供应商回填审计仍未完成。方法和准入理由见[召回策略效果汇总](recall/SUMMARY.md)及[R-17 研究结果](recall/intraday_volatility_effect.md)。
+2021–2025 的抛压门槛评估和 R-17 日内波动率评价均已完成，详细结果与准入结论已归档在对应召回策略文档和[效果汇总](recall/SUMMARY.md)中。旧的候选文件和 HTML/CSV 运行产物已从 `output` 清理。当前正式召回配置包含 `momentum_60_skip_1` 和用户批准的 R-18 OLS v1.0.0。R-18 的自然扩容 Precision 低于动量基线，尚无 B=500 共同满额样本，完整证据见[R-18 研究页](recall/intraday_price_elasticity.md)。
