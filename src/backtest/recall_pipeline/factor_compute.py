@@ -7,6 +7,11 @@ import numpy as np
 from recall.library import Beta, Illiquidity, Momentum, Reversal, RSI, Turnover, Volatility
 from recall.recall_range_momentum import RangeMomentum
 from recall.recall_locked_momentum import LockedMomentum
+from recall.recall_market_panic_resilience import (
+    MarketPanicResilience,
+    score_cross_section,
+    s3_top_beta_candidates,
+)
 
 
 VECTORIZED_FACTORS = (
@@ -17,6 +22,7 @@ VECTORIZED_FACTORS = (
     Illiquidity,
     RSI,
     Beta,
+    MarketPanicResilience,
     RangeMomentum,
     LockedMomentum,
 )
@@ -69,9 +75,40 @@ def compute_factor_matrix(source, factor, benchmark="000300"):
         _rsi(values, panel, source, factor.days)
     elif type(factor) is Beta:
         _beta(values, panel, source, factor.days, factor.benchmark)
+    elif type(factor) is MarketPanicResilience:
+        _market_panic_resilience(values, panel, source, factor, benchmark)
     else:
         raise TypeError(f"Unsupported vectorized factor {type(factor).__name__}")
     return values
+
+
+def _market_panic_resilience(values, panel, source, factor, benchmark):
+    prices, valid = _price_arrays(panel, source)
+    returns = np.full(prices.shape, np.nan, dtype=np.float64)
+    returns[1:] = np.log(prices[1:] / prices[:-1])
+    returns[~valid] = np.nan
+    returns[1:][~valid[:-1]] = np.nan
+    market_column = source._symbol_index.get(benchmark)
+    if market_column is None:
+        raise ValueError(f"R-07 requires benchmark data for {benchmark}")
+    market_returns = returns[:, market_column]
+    symbols = np.asarray(source.symbols, dtype=str)
+    score_key = (
+        "a_score" if factor.view == "a" else "b_score" if factor.view == "b_nested" else None
+    )
+    for index, day in enumerate(source.dates):
+        eligible_symbols = set(source.get_universe(day))
+        eligible = np.fromiter(
+            (symbol in eligible_symbols and symbol != benchmark for symbol in symbols),
+            dtype=bool,
+            count=len(symbols),
+        )
+        scored = score_cross_section(returns, market_returns, index, eligible)
+        values[index] = (
+            scored[score_key]
+            if score_key is not None
+            else s3_top_beta_candidates(scored, symbols.tolist(), limit=100)
+        )
 
 
 def _price_arrays(panel, source):

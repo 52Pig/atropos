@@ -160,6 +160,20 @@ class RecallPipelineConfig:
                 and not (Path(__file__).resolve().parents[2] / "recall" / f"{script}.py").is_file()
             ):
                 raise ValueError(f"Factor recall script {script!r} does not exist under src/recall")
+            candidate_quantile = specification.get("candidate_quantile")
+            if candidate_quantile is not None and (
+                not isinstance(candidate_quantile, (int, float)) or not 0 < candidate_quantile <= 1
+            ):
+                raise ValueError(
+                    f"Factor {specification.get('name', script)!r} candidate_quantile must be in (0, 1]"
+                )
+            candidate_limit = specification.get("candidate_limit")
+            if candidate_limit is not None and (
+                not isinstance(candidate_limit, int) or candidate_limit <= 0
+            ):
+                raise ValueError(
+                    f"Factor {specification.get('name', script)!r} candidate_limit must be positive"
+                )
             status = specification.get("status", "exploratory")
             if not isinstance(status, str) or status not in {"exploratory", "published"}:
                 raise ValueError(
