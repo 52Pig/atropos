@@ -37,17 +37,22 @@ def test_review_columns(tmp_path):
 def test_review_schema_matches_evaluator():
     base = Path(__file__).resolve().parents[1]
     tables = json.loads((base / "config/recall_report_v1_7.json").read_text())
-    for name, cols in zip(
-        (
-            "natural_increment_daily",
-            "fixed_budget_daily",
-            "annual_stability",
-            "rolling_stability",
-            "event_cluster_stability",
-        ),
-        (NATURAL_FIELDS, FIXED_FIELDS, YEAR_FIELDS, ROLLING_FIELDS, EVENT_CLUSTER_FIELDS),
-        strict=True,
-    ):
+    table_names = (
+        "natural_increment_daily",
+        "fixed_budget_daily",
+        "annual_stability",
+        "rolling_stability",
+        "event_cluster_stability",
+    )
+    expected_columns = (
+        NATURAL_FIELDS,
+        FIXED_FIELDS,
+        YEAR_FIELDS,
+        ROLLING_FIELDS,
+        EVENT_CLUSTER_FIELDS,
+    )
+    assert len(table_names) == len(expected_columns)
+    for name, cols in zip(table_names, expected_columns):
         assert tables[name + ".csv"] == list(cols)
     doc = (base / "docs/RECALL_EVALUATION.md").read_text(encoding="utf-8")
     for fields in tables.values():
