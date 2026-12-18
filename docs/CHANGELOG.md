@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Revise R-07 to v0.2.1 after the second review. Define R-07B as a nested re-ranking of R-07A, calculate S1-S3 pressure quantiles only from historical positive market-decline days, label stock decline as above-median rather than significant abnormality, register B-vs-A capacity analysis, freeze sample-split rules before labels, and retain the requirement for a label-free daily-data audit before implementation.
+- Revise R-07 to v0.2.1 after the second review. Define R-07B as a strict nested re-ranking of R-07A with residual zero excluded, specify linear-interpolation pressure quantiles and boundary handling, separate label-free event-cluster coverage from post-label cluster robustness, define cross-sectional exposure percentiles and invalid activity baselines, and clarify that B=500 natural expansion is distinct from fixed-budget replacement. Keep the requirement for a label-free daily-data audit before implementation.
 
 - Revise the R-07 market-panic design to v0.2.0 after the first review. Replace the invalid B formula with abnormal-decline resilience plus a non-negative beta-adjusted return constraint, separate ordinary declines from S0-S3 pressure states using a T-1 120-session distribution, add market-breadth and standardized-residual diagnostics, correct random-expansion evidence to require a 95% interval lower bound above zero, define B=500 evidence limits, and require label-free daily-data audit before implementation. Design and implementation remain on the same branch.
 
