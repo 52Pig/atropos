@@ -52,7 +52,7 @@
 | 缩量止跌 `sell_pressure_decay` | [详细设计 v0.6](sell_pressure_decay.md) | 研究结题；当前系列暂停调参，不上线 |
 | 放量承接 `sell_pressure_absorption` | [详细设计 v0.4](sell_pressure_absorption.md) | 研究结题；撤回 G11 保留建议，全系列暂停 |
 | 日内波动率效应基础验证 R-17 | [设计、计算与评估结果](intraday_volatility_effect.md) | 历史探索完成，五路不准入上线；早盘下跌与 G0 作为同类候选 |
-| 市场恐慌错杀 R-07 | [详细设计 v0.1.0](market_panic_resilience.md) | 详细设计待评审；未实现、未审计、未回测 |
+| 市场恐慌错杀 R-07 | [详细设计 v0.2.0](market_panic_resilience.md) | 第一轮评审整改完成，待复审；未实现、未审计、未回测 |
 
 新策略进入开发前先查需求池和现有策略索引，避免重复定义。策略状态和结果以[效果汇总](SUMMARY.md)为准。
 

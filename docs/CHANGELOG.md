@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Revise the R-07 market-panic design to v0.2.0 after the first review. Replace the invalid B formula with abnormal-decline resilience plus a non-negative beta-adjusted return constraint, separate ordinary declines from S0-S3 pressure states using a T-1 120-session distribution, add market-breadth and standardized-residual diagnostics, correct random-expansion evidence to require a 95% interval lower bound above zero, define B=500 evidence limits, and require label-free daily-data audit before implementation. Design and implementation remain on the same branch.
+
 - Publish the R-18 raw-OLS route as `intraday_price_elasticity_ols` v1.0.0 by explicit user decision. Add a Stage 1 factor adapter that uses only PIT minute partitions, preserves the positive-score Top100 rule, and fingerprints the run's minute partitions with its market inputs. Record the historical Precision trade-off in the strategy summary and release evidence.
 
 - Implement R-18 Pearson and raw-OLS independent candidate routes with fixed positive-score Top100 selection, Stage 1 manifests, single-route v2 metrics, B=100/200/300/500 incremental evaluation, equal-count random expansion controls, annual stability, and moving-block confidence intervals. Complete the 2021–2025 run. The routes remain exploratory and are not admitted to the formal recall pool.
