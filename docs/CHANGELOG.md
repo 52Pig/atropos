@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Revise R-07 to v0.2.1 after the second review. Define R-07B as a nested re-ranking of R-07A, calculate S1-S3 pressure quantiles only from historical positive market-decline days, label stock decline as above-median rather than significant abnormality, register B-vs-A capacity analysis, freeze sample-split rules before labels, and retain the requirement for a label-free daily-data audit before implementation.
+
 - Revise the R-07 market-panic design to v0.2.0 after the first review. Replace the invalid B formula with abnormal-decline resilience plus a non-negative beta-adjusted return constraint, separate ordinary declines from S0-S3 pressure states using a T-1 120-session distribution, add market-breadth and standardized-residual diagnostics, correct random-expansion evidence to require a 95% interval lower bound above zero, define B=500 evidence limits, and require label-free daily-data audit before implementation. Design and implementation remain on the same branch.
 
 - Publish the R-18 raw-OLS route as `intraday_price_elasticity_ols` v1.0.0 by explicit user decision. Add a Stage 1 factor adapter that uses only PIT minute partitions, preserves the positive-score Top100 rule, and fingerprints the run's minute partitions with its market inputs. Record the historical Precision trade-off in the strategy summary and release evidence.
