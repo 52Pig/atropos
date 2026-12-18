@@ -1,10 +1,66 @@
 # 召回策略效果考核与评估明细
 
-标准 v1.5，适用范围为 Atropos 多路多头召回。采用评价标签 v2，历史 v1 单列。运行方法见[因子研究流程](RECALL_PIPELINE.md)。
+标准 v1.6，适用范围为 Atropos 多路多头召回。采用评价标签 v2，历史 v1 单列。运行方法见[因子研究流程](RECALL_PIPELINE.md)。
 
 **目标是在每日去重候选总预算 B 内，最大化以次日最高价为基准、到第 5 个交易日收盘复权收益严格大于 3% 且通过进出限制的股票覆盖率。** 比较通道组合看按交易日等权的 Recall@B，有空位时看新增命中与独有候选精度，双方满额时看替换后的净增命中与 ΔRecall@B。
 
 本阶段仅使用 `recall_target`。报告中的 `rank_target`、Top20 覆盖率、排序表现和组合回测均不参与召回评级。候选超额收益、独立年化收益与 IC 仅供诊断。
+
+## 1.1 统一产物与表头
+
+每次探索、复核和发布申请都必须使用同一组 UTF-8 CSV 产物。表头顺序固定，缺失字段、额外字段、字段改名或列顺序变化都视为 schema 不兼容，必须提升 `schema_version` 并新建评估运行。日期使用 `YYYY-MM-DD`，证券使用 PIT `security_id` 或运行清单声明的规范代码，比例和收益保存为小数而不是百分数。空值写空字段并在 manifest 记录原因，不以零代替 NA。
+
+最低必交文件及固定表头如下。
+
+`natural_increment_daily.csv` 用于自然扩容和等数量随机对照。
+
+```text
+comparison,scope,signal_date,valid_targets,baseline_routes,added_routes,baseline_evaluable,augmented_evaluable,baseline_precision,augmented_precision,baseline_candidate_count,baseline_hits,baseline_recall,augmented_candidate_count,augmented_hits,augmented_recall,unique_candidates_added,unique_target_hits_added,incremental_recall,unique_evaluable,random_sample_count,random_pool_count,random_pool_target_count,random_expected_hits,random_expected_recall_increment,random_excess_hits,random_excess_recall,unique_precision,unique_lift,repeated_hits
+```
+
+`fixed_budget_daily.csv` 用于每个登记预算的真实截断和新进挤出。
+
+```text
+comparison,scope,budget,signal_date,valid_targets,baseline_routes,added_routes,baseline_evaluable,augmented_evaluable,baseline_precision,augmented_precision,baseline_candidate_count,baseline_hits,baseline_recall,augmented_candidate_count,augmented_hits,augmented_recall,new_hits,displaced_hits,truncated_count,crossed_cap,net_target_hits,delta_recall,baseline_fill_rate,augmented_fill_rate
+```
+
+`annual_stability.csv` 用于年度稳定性。
+
+```text
+comparison,scope,budget,year,valid_days,all_paired_days,baseline_recall_mean,augmented_recall_mean,delta_recall_mean,all_paired_delta_recall_mean,positive_delta_day_fraction,mean_net_target_hits,mean_random_sample_count,mean_random_expected_hits,mean_random_hit_advantage,mean_random_expected_recall_increment,mean_random_recall_advantage,random_hit_advantage_positive_day_fraction,random_recall_advantage_positive_day_fraction
+```
+
+`rolling_stability.csv` 用于固定长度滚动窗口。
+
+```text
+comparison,scope,budget,window_length_days,window_start,window_end,valid_days,mean_delta_recall,positive_delta_day_fraction,mean_random_recall_advantage,fully_filled_days
+```
+
+`event_cluster_stability.csv` 仅在策略登记了事件簇时提交。
+
+```text
+comparison,scope,cluster_id,cluster_start,cluster_end,cluster_signal_days,cluster_unique_target_hits,full_mean_incremental_recall,leave_cluster_out_mean_incremental_recall,incremental_recall_change,leave_cluster_out_random_recall_advantage
+```
+
+`b500_daily_metrics.csv` 用于各组合在实际去重预算上限下的逐日质量。
+
+```text
+combination,date,candidates,hits,targets,precision,recall,f1,mean_return_5d
+```
+
+`summary.csv` 的固定表头如下。
+
+```text
+comparison,scope,budget,observations,all_paired_observations,underfilled_paired_days,mean,lower_95,upper_95,all_paired_mean,all_paired_lower_95,all_paired_upper_95,mean_baseline_precision,mean_augmented_precision,mean_baseline_recall,mean_augmented_recall,mean_unique_precision,mean_unique_lift,mean_repeated_hits,mean_new_hits,mean_displaced_hits,crossed_cap_days,mean_truncated_count,unique_evaluable_days,micro_unique_precision,mean_unique_candidates_added,mean_unique_target_hits_added,mean_random_sample_count,mean_random_expected_hits,mean_random_expected_recall_increment,random_control_observations,mean_random_hit_advantage,random_hit_advantage_lower_95,random_hit_advantage_upper_95,random_hit_advantage_positive_day_fraction,random_hit_advantage_zero_day_fraction,random_hit_advantage_negative_day_fraction,mean_random_recall_advantage,random_recall_advantage_lower_95,random_recall_advantage_upper_95,random_recall_advantage_positive_day_fraction,random_recall_advantage_zero_day_fraction,random_recall_advantage_negative_day_fraction,positive_day_fraction,zero_day_fraction,negative_day_fraction,mean_net_target_hits,mean_baseline_fill_rate,mean_augmented_fill_rate
+```
+
+`summary.csv` 为逐日表的汇总结果，字段与 `b500_daily_metrics.csv` 的 `combination` 维度相同，汇总 JSON 必须同时保留日均和微平均字段。`route_review.csv` 是跨表复核摘要，固定表头如下。
+
+```text
+standard_version,run_id,evaluation_id,dataset_version,baseline_routes,added_route,budget,mature_days,baseline_candidates,augmented_candidates,baseline_precision,augmented_precision,baseline_recall,augmented_recall,baseline_f1,augmented_f1,baseline_return_5d,augmented_return_5d,unique_evaluable,unique_precision,unique_lift,added_hits,random_expected_hits,random_excess_hits,hit_lower_95,hit_upper_95,incremental_recall,random_excess_recall,recall_lower_95,recall_upper_95,full_days,net_hits,delta_recall,delta_lower_95,delta_upper_95,rolling_windows,rolling_positive,rolling_min_random_excess_recall,cluster_count,min_leave_cluster_out_random_excess_recall
+```
+
+每个评估目录还必须包含 `manifest.json`，至少记录 `schema_version`、运行和评估 ID、标签版本、正式基线路线、待测路线、候选上限、预算、区块长度、Bootstrap 次数和种子、候选及标签指纹、代码指纹、有效日期数与故障日期。正式基线必须来自当前配置中所有 `published` 因子，不能由单次运行临时指定。若要评估不同基线，必须新建 manifest 和评估目录。
 
 ## 1. 固定考核项
 
@@ -27,6 +83,7 @@
 | 单路预算 K | 100，对应示例配置的 `candidate_per_factor`。另报 K=20、50 的敏感性 |
 | 总预算 B | 默认 500，对应 `max_merged_candidates`。增量评估默认另报 100、200、300 只的敏感性。变更上限时显式指定 `--budgets` 包含实际 B，并重新登记对照 |
 | 主预测期 H | 固定为 5 个交易日，另报 1、10、20 日诊断结果，禁止事后挑选最佳期限 |
+| 滚动稳定性 | 252 个连续成熟信号日，步长 1 日；报告每窗平均增量、正增量日比例、有效日数和最差窗口。固定预算另列窗口内双方满额天数，并保留全部配对日敏感性 |
 | 达标股标签 | 按第 2.2 节计算的压力情景毛收益严格大于 3%，其他阈值只能作为预先登记的敏感性实验 |
 | 基准 | 单路使用当日等概率抽样期望。自然扩容随机对照固定基线池，再从基线未覆盖的有效评价股票中抽取同等数量。固定预算比较按登记的基线名单和合并规则计算 |
 | 样本划分 | 按时间划分开发、验证和最终样本外区间。记录所有试过的通道和参数 |
@@ -117,6 +174,8 @@ T 日收盘后生成信号。v2 主标签用 `R(t,5) = [Close(T+5) × F(T+5)] / 
 自然扩容的增量必定非负。共享命中无法归给某条独有通道，逐路移除的增量不能相加还原并集召回率。另报过滤标签前的实际新增候选数，便于估计额外名额。
 
 每天记录实际增加几只、额外命中几只、这些新股票的命中率，以及合并前后的整体精度和覆盖率。日均新增命中包含零新增的成熟日，按交易日等权汇总独有精度，另报累计新增命中除以累计可评价独有候选数。若未截断并集超过 B，必须另算截断后真正送入评分模型的结果。
+
+对预先定义了事件簇的策略，按事件簇报告独有候选和命中贡献，并逐簇剔除后重算平均增量 Recall。该项只做集中度稳健性诊断，不得据此删除某类行情、挑选参数或改变准入门槛。
 
 #### 等数量随机扩容对照
 

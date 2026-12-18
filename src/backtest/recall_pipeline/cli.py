@@ -6,6 +6,7 @@ import argparse
 import json
 import logging
 import sys
+from pathlib import Path
 
 from .config import RecallPipelineConfig
 from .pipeline import RecallPipelineRunner
@@ -24,7 +25,10 @@ def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
         )
     )
     if phase is None:
-        parser.add_argument("phase", choices=("recall", "rank", "portfolio", "all", "status"))
+        parser.add_argument(
+            "phase", choices=("recall", "rank", "portfolio", "all", "status", "review")
+        )
+        parser.add_argument("--evaluation-dir", type=Path, help="v1.7 review input directory")
     parser.add_argument("--config", "-c", required=True, help="Recall pipeline JSON configuration")
     parser.add_argument("--force", action="store_true", help="Rebuild the selected phase outputs")
     parser.add_argument("--verbose", "-v", action="store_true", help="Enable debug logging")
@@ -39,6 +43,13 @@ def main(argv=None, phase: str | None = None) -> int:
         datefmt="%H:%M:%S",
     )
     try:
+        if phase is None and args.phase == "review":
+            from .route_review import export_review
+
+            if not args.evaluation_dir:
+                raise ValueError("review requires --evaluation-dir")
+            print(export_review(args.evaluation_dir, Path(args.config)))
+            return 0
         config = RecallPipelineConfig.from_json(args.config)
         runner = RecallPipelineRunner(config)
         selected_phase = phase or args.phase

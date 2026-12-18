@@ -71,6 +71,23 @@ def _write_market_data(root, start, end, symbols=8):
                 price = closing
 
 
+def test_factor_specific_candidate_quantile_can_select_all_positive_scores(pipeline_runner):
+    matrix = np.arange(8, dtype=np.float64).reshape(1, 8)
+    symbols = [f"{index:06d}" for index in range(1, 9)]
+    day = date(2021, 1, 4)
+
+    targets = pipeline_runner._factor_targets(
+        matrix,
+        symbols,
+        [day],
+        "long",
+        quantile=1.0,
+        candidate_limit=3,
+    )
+
+    assert list(targets[day]) == ["000006", "000007", "000008"]
+
+
 @pytest.fixture
 def pipeline_runner(tmp_path):
     market_root = tmp_path / "market"

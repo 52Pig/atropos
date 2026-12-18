@@ -158,6 +158,13 @@ class RecallPipelineRunner:
         self._write_run_manifest()
         factors = self._build_factors()
         factor_metadata = self._factor_metadata(factors)
+        factor_candidate_rules = {
+            factor.name: {
+                "quantile": specification.get("candidate_quantile", self.config.factor_quantile),
+                "limit": specification.get("candidate_limit", self.config.candidate_per_factor),
+            }
+            for factor, specification in zip(factors, self.config.factors)
+        }
         dates = self._signal_dates()
         source = self._get_memory_source(factors)
         symbols = source.available_symbols()
@@ -207,11 +214,12 @@ class RecallPipelineRunner:
                             matrices[factor.name][date_index, symbol_index[symbol]] = score
 
                 ordered = sorted(factor_scores.items(), key=lambda item: (-item[1], item[0]))
+                candidate_rule = factor_candidate_rules[factor.name]
                 long_count = (
                     min(
                         len(ordered),
-                        max(1, int(math.floor(len(ordered) * self.config.factor_quantile))),
-                        self.config.candidate_per_factor,
+                        max(1, int(math.floor(len(ordered) * candidate_rule["quantile"]))),
+                        candidate_rule["limit"],
                     )
                     if len(ordered) >= self.config.minimum_cross_section
                     else 0
@@ -373,7 +381,15 @@ class RecallPipelineRunner:
         def backtest_factor(factor):
             side_results = {}
             for side in ("long", "bottom"):
-                targets = self._factor_targets(matrices[factor.name], symbols, dates, side)
+                rule = factor_candidate_rules[factor.name]
+                targets = self._factor_targets(
+                    matrices[factor.name],
+                    symbols,
+                    dates,
+                    side,
+                    quantile=rule["quantile"],
+                    candidate_limit=rule["limit"],
+                )
                 result = run_target_backtest(
                     replace(self.config.backtest),
                     source,
@@ -752,7 +768,20 @@ class RecallPipelineRunner:
     def run_portfolio(self, force: bool = False) -> dict:
         return self.run_stage3(force=force)
 
-    def _factor_targets(self, factor_matrix, symbols, dates, side):
+    def _factor_targets(
+        self,
+        factor_matrix,
+        symbols,
+        dates,
+        side,
+        *,
+        quantile: float | None = None,
+        candidate_limit: int | None = None,
+    ):
+        quantile = self.config.factor_quantile if quantile is None else quantile
+        candidate_limit = (
+            self.config.candidate_per_factor if candidate_limit is None else candidate_limit
+        )
         targets = {}
         for date_index, day in enumerate(dates):
             row = factor_matrix[date_index]
@@ -765,8 +794,9 @@ class RecallPipelineRunner:
                 )
                 count = max(
                     1,
-                    int(math.floor(len(ordered) * self.config.factor_quantile)),
+                    int(math.floor(len(ordered) * quantile)),
                 )
+                count = min(count, candidate_limit)
                 chosen = ordered[-count:] if side == "long" else ordered[:count]
                 selected = [symbols[index] for index in chosen]
             weight = self.config.target_invested_weight / len(selected) if selected else 0.0

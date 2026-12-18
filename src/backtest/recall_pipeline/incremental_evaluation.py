@@ -27,6 +27,7 @@ DEFAULT_BUDGETS = (100, 200, 300, DEFAULT_MERGED_CAP)
 DEFAULT_BLOCK_LENGTH = 20
 DEFAULT_BOOTSTRAP_ITERATIONS = 2000
 DEFAULT_RANDOM_SEED = 20261216
+DEFAULT_ROLLING_WINDOW = 252
 
 NATURAL_FIELDS = [
     "comparison",
@@ -107,6 +108,32 @@ YEAR_FIELDS = [
     "mean_random_recall_advantage",
     "random_hit_advantage_positive_day_fraction",
     "random_recall_advantage_positive_day_fraction",
+]
+ROLLING_FIELDS = [
+    "comparison",
+    "scope",
+    "budget",
+    "window_length_days",
+    "window_start",
+    "window_end",
+    "valid_days",
+    "mean_delta_recall",
+    "positive_delta_day_fraction",
+    "mean_random_recall_advantage",
+    "fully_filled_days",
+]
+EVENT_CLUSTER_FIELDS = [
+    "comparison",
+    "scope",
+    "cluster_id",
+    "cluster_start",
+    "cluster_end",
+    "cluster_signal_days",
+    "cluster_unique_target_hits",
+    "full_mean_incremental_recall",
+    "leave_cluster_out_mean_incremental_recall",
+    "incremental_recall_change",
+    "leave_cluster_out_random_recall_advantage",
 ]
 
 
@@ -733,6 +760,112 @@ def _year_rows(natural_rows: list[dict], fixed_rows: list[dict]) -> list[dict]:
     return results
 
 
+def _rolling_rows(
+    natural_rows: list[dict],
+    fixed_rows: list[dict],
+    window_length: int = DEFAULT_ROLLING_WINDOW,
+) -> list[dict]:
+    grouped = {}
+    for row in natural_rows:
+        key = (row["comparison"], row["scope"], None)
+        grouped.setdefault(key, []).append(row)
+    for row in fixed_rows:
+        key = (row["comparison"], row["scope"], row["budget"])
+        grouped.setdefault(key, []).append(row)
+
+    results = []
+    for (comparison, scope, budget), rows in sorted(
+        grouped.items(), key=lambda item: (item[0][0], item[0][1], item[0][2] or 0)
+    ):
+        rows = sorted(rows, key=lambda row: row["signal_date"])
+        delta_field = "incremental_recall" if budget is None else "delta_recall"
+        if len(rows) < window_length:
+            continue
+        for start in range(len(rows) - window_length + 1):
+            window = rows[start : start + window_length]
+            deltas = [row[delta_field] for row in window if row[delta_field] is not None]
+            random_advantages = [
+                row["random_excess_recall"]
+                for row in window
+                if budget is None and row["random_excess_recall"] is not None
+            ]
+            results.append(
+                {
+                    "comparison": comparison,
+                    "scope": scope,
+                    "budget": budget,
+                    "window_length_days": window_length,
+                    "window_start": window[0]["signal_date"],
+                    "window_end": window[-1]["signal_date"],
+                    "valid_days": len(deltas),
+                    "mean_delta_recall": float(np.mean(deltas)) if deltas else None,
+                    "positive_delta_day_fraction": (
+                        sum(value > 0 for value in deltas) / len(deltas) if deltas else None
+                    ),
+                    "mean_random_recall_advantage": (
+                        float(np.mean(random_advantages)) if random_advantages else None
+                    ),
+                    "fully_filled_days": sum(
+                        row.get("baseline_fill_rate", 0) >= 1.0
+                        and row.get("augmented_fill_rate", 0) >= 1.0
+                        for row in window
+                    ),
+                }
+            )
+    return results
+
+
+def _event_cluster_rows(natural_rows: list[dict], event_clusters_path: Path) -> list[dict]:
+    with event_clusters_path.open("r", encoding="utf-8-sig", newline="") as stream:
+        clusters = list(csv.DictReader(stream))
+    grouped = {}
+    for row in natural_rows:
+        grouped.setdefault((row["comparison"], row["scope"]), []).append(row)
+
+    results = []
+    for (comparison, scope), rows in sorted(grouped.items()):
+        rows = sorted(rows, key=lambda row: row["signal_date"])
+        full_mean = float(np.mean([row["incremental_recall"] for row in rows])) if rows else None
+        for cluster in clusters:
+            start = cluster["start_date"]
+            end = cluster["end_date"]
+            cluster_rows = [row for row in rows if start <= row["signal_date"] <= end]
+            if not cluster_rows:
+                continue
+            excluded_dates = {row["signal_date"] for row in cluster_rows}
+            remaining = [row for row in rows if row["signal_date"] not in excluded_dates]
+            results.append(
+                {
+                    "comparison": comparison,
+                    "scope": scope,
+                    "cluster_id": cluster["cluster_id"],
+                    "cluster_start": start,
+                    "cluster_end": end,
+                    "cluster_signal_days": len(cluster_rows),
+                    "cluster_unique_target_hits": sum(
+                        row["unique_target_hits_added"] for row in cluster_rows
+                    ),
+                    "full_mean_incremental_recall": full_mean,
+                    "leave_cluster_out_mean_incremental_recall": (
+                        float(np.mean([row["incremental_recall"] for row in remaining]))
+                        if remaining
+                        else None
+                    ),
+                    "incremental_recall_change": (
+                        float(np.mean([row["incremental_recall"] for row in remaining])) - full_mean
+                        if remaining and full_mean is not None
+                        else None
+                    ),
+                    "leave_cluster_out_random_recall_advantage": (
+                        float(np.mean([row["random_excess_recall"] for row in remaining]))
+                        if remaining
+                        else None
+                    ),
+                }
+            )
+    return results
+
+
 def _percent(value):
     return "NA" if value is None else f"{value:.2%}"
 
@@ -828,6 +961,7 @@ th{{background:#e9eef1;color:#344854;position:sticky;top:0}} details{{margin:18p
 <h2>等数量随机扩容对照</h2><table><thead><tr><th>对照</th><th>有效日</th><th>随机名额</th><th>策略新增命中</th><th>随机期望命中</th><th>命中优势</th><th>命中优势 95% 区间</th><th>随机期望 Recall 增量</th><th>Recall 优势</th><th>Recall 优势 95% 区间</th><th>命中优势为正的日比例</th></tr></thead><tbody>{"".join(random_rows)}</tbody></table>
 <h2>自然扩容与固定预算增量</h2><table><thead><tr><th>对照</th><th>范围</th><th>预算</th><th>双方填满日</th><th>全部配对日</th><th>主样本平均增量 Recall</th><th>全部配对日平均差</th><th>主样本 95% 区间</th><th>日均独有候选</th><th>日均新增达标命中</th><th>正增量日比例</th><th>日均净增命中</th><th>独有精度</th><th>独有 Lift</th><th>基线精度</th><th>实验精度</th><th>基线召回率</th><th>实验召回率</th><th>入池新增命中</th><th>挤出命中</th><th>基线填充</th><th>实验填充</th></tr></thead><tbody>{"".join(table_rows)}</tbody></table>
 <h2>年度稳定性</h2><table><thead><tr><th>对照</th><th>范围</th><th>预算</th><th>年份</th><th>双方填满日</th><th>全部配对日</th><th>基线 Recall</th><th>实验 Recall</th><th>主样本增量 Recall</th><th>全部配对日平均差</th><th>正增量日比例</th><th>日均净增命中</th><th>随机名额</th><th>随机期望命中</th><th>新增命中优势</th><th>随机期望 Recall 增量</th><th>Recall 优势</th><th>命中优势正日占比</th><th>Recall 优势正日占比</th></tr></thead><tbody>{"".join(year_rows)}</tbody></table>
+<p>252 个连续成熟信号日的滚动结果见 <code>rolling_stability.csv</code>。如本次提供压力事件簇文件，逐簇剔除结果见 <code>event_cluster_stability.csv</code>。</p>
 <details><summary>实验设计与可复现配置</summary><pre>{methodology}</pre></details>
 <p>本报告是历史数据上的增量研究，不构成发布结论。时间区间已参与策略筛选，因此年份分组不等于独立样本外。</p>
 </main></html>"""
@@ -838,6 +972,7 @@ def evaluate_incremental_recall(
     dataset_root: Path,
     *,
     output_root: Path | None = None,
+    event_clusters_path: Path | None = None,
     strategies: tuple[str, ...] = DEFAULT_STRATEGIES,
     baseline_routes: tuple[str, ...] | None = None,
     top_k: int = 100,
@@ -856,6 +991,12 @@ def evaluate_incremental_recall(
         raise ValueError("budgets must contain positive integers")
     if block_length <= 0 or bootstrap_iterations <= 0:
         raise ValueError("bootstrap settings must be positive")
+    if event_clusters_path is not None:
+        event_clusters_path = Path(event_clusters_path).resolve()
+        if not event_clusters_path.is_file():
+            raise FileNotFoundError(
+                f"Pressure event cluster file is missing: {event_clusters_path}"
+            )
 
     recall_manifest = _read_json(recall_dir / "manifest.json")
     dataset_manifest = _read_json(dataset_root / "manifest.json")
@@ -1015,11 +1156,17 @@ def evaluate_incremental_recall(
             fixed_summary.append({**comparison, **summary, "budget": budget})
 
     year_rows = _year_rows(natural_rows, fixed_rows)
+    rolling_rows = _rolling_rows(natural_rows, fixed_rows)
+    event_cluster_rows = (
+        _event_cluster_rows(natural_rows, event_clusters_path)
+        if event_clusters_path is not None
+        else []
+    )
     all_summary = natural_summary + fixed_summary
     dataset_manifest_hash = sha256_file(dataset_root / "manifest.json")
     recall_manifest_hash = sha256_file(recall_dir / "manifest.json")
     methodology = {
-        "design_version": 4,
+        "design_version": 5,
         "selected_strategies": list(strategies),
         "explicit_baseline_routes": list(baseline_routes) if baseline_routes else None,
         "all_run_strategies": list(all_routes),
@@ -1049,6 +1196,20 @@ def evaluate_incremental_recall(
             "seed": random_seed,
             "interval": "percentile 95 percent",
         },
+        "rolling_stability": {
+            "window_signal_days": DEFAULT_ROLLING_WINDOW,
+            "step_signal_days": 1,
+            "fixed_budget_underfill": "all paired daily deltas are shown; fully filled days are counted separately",
+        },
+        "pressure_event_cluster_stability": (
+            {
+                "input": str(event_clusters_path),
+                "sha256": sha256_file(event_clusters_path),
+                "method": "recompute mean natural Recall increment after excluding each S2/S3 event cluster",
+            }
+            if event_clusters_path is not None
+            else None
+        ),
         "oos_status": "2021-2025 dates were previously used in strategy evaluation and selection; annual slices are robustness diagnostics, not independent OOS",
     }
     analysis_payload = {
@@ -1057,6 +1218,9 @@ def evaluate_incremental_recall(
         "evaluation_code_sha256": sha256_file(Path(__file__)),
         "candidate_fingerprint": candidate_fingerprint,
         "label_fingerprints": label_hashes,
+        "event_clusters_sha256": (
+            sha256_file(event_clusters_path) if event_clusters_path is not None else None
+        ),
         "methodology": methodology,
     }
     evaluation_id = hashlib.sha256(
@@ -1073,6 +1237,13 @@ def evaluate_incremental_recall(
         write_csv(temporary_root / "natural_increment_daily.csv", NATURAL_FIELDS, natural_rows)
         write_csv(temporary_root / "fixed_budget_daily.csv", FIXED_FIELDS, fixed_rows)
         write_csv(temporary_root / "annual_stability.csv", YEAR_FIELDS, year_rows)
+        write_csv(temporary_root / "rolling_stability.csv", ROLLING_FIELDS, rolling_rows)
+        if event_clusters_path is not None:
+            write_csv(
+                temporary_root / "event_cluster_stability.csv",
+                EVENT_CLUSTER_FIELDS,
+                event_cluster_rows,
+            )
 
         summary_fields = [
             "comparison",
@@ -1135,6 +1306,9 @@ def evaluate_incremental_recall(
                 "period": [start_day.isoformat(), end_day.isoformat()],
                 "mature_signal_days": len(day_data),
                 "summary": all_summary,
+                "rolling_window_days": DEFAULT_ROLLING_WINDOW,
+                "rolling_windows": len(rolling_rows),
+                "event_cluster_rows": len(event_cluster_rows),
                 "methodology": methodology,
             },
         )
@@ -1143,6 +1317,9 @@ def evaluate_incremental_recall(
             "run_id": recall_manifest["run_id"],
             "dataset_version": dataset_manifest["dataset_version"],
             "period": [start_day.isoformat(), end_day.isoformat()],
+            "rolling_window_days": DEFAULT_ROLLING_WINDOW,
+            "rolling_windows": len(rolling_rows),
+            "event_cluster_rows": len(event_cluster_rows),
             "methodology": methodology,
         }
         (temporary_root / "report.html").write_text(
@@ -1169,6 +1346,9 @@ def evaluate_incremental_recall(
             "evaluation_code_sha256": analysis_payload["evaluation_code_sha256"],
             "candidate_files_fingerprint": candidate_fingerprint,
             "label_file_hashes": label_hashes,
+            "event_clusters_sha256": (
+                sha256_file(event_clusters_path) if event_clusters_path is not None else None
+            ),
             "methodology": methodology,
             "outputs": output_hashes,
         }
@@ -1186,6 +1366,7 @@ def main(argv=None) -> int:
     parser.add_argument("--recall-dir", type=Path, required=True)
     parser.add_argument("--dataset-root", type=Path, required=True)
     parser.add_argument("--output-root", type=Path)
+    parser.add_argument("--event-clusters", type=Path)
     parser.add_argument("--strategies", nargs="+", default=list(DEFAULT_STRATEGIES))
     parser.add_argument("--baseline-routes", nargs="+")
     parser.add_argument("--top-k", type=int, default=100)
@@ -1198,6 +1379,7 @@ def main(argv=None) -> int:
         args.recall_dir,
         args.dataset_root,
         output_root=args.output_root,
+        event_clusters_path=args.event_clusters,
         strategies=tuple(args.strategies),
         baseline_routes=tuple(args.baseline_routes) if args.baseline_routes else None,
         top_k=args.top_k,

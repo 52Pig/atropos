@@ -2,6 +2,8 @@ import csv
 import hashlib
 import json
 
+import pytest
+
 from backtest.recall_pipeline.incremental_evaluation import (
     _comparison_specs,
     evaluate_incremental_recall,
@@ -9,6 +11,8 @@ from backtest.recall_pipeline.incremental_evaluation import (
     _load_daily_targets,
     _natural_row,
     _fixed_row,
+    _event_cluster_rows,
+    _rolling_rows,
     block_bootstrap_mean_interval,
     round_robin_candidates,
 )
@@ -125,6 +129,61 @@ def test_block_bootstrap_interval_is_reproducible():
     assert first == second
     assert first["observations"] == len(values)
     assert first["lower_95"] <= first["mean"] <= first["upper_95"]
+
+
+def test_rolling_stability_uses_consecutive_mature_signal_dates():
+    rows = [
+        {
+            "comparison": "A_vs_base",
+            "scope": "baseline_routes",
+            "signal_date": f"2021-01-0{index + 1}",
+            "incremental_recall": delta,
+            "random_excess_recall": random_delta,
+            "unique_target_hits_added": index,
+        }
+        for index, (delta, random_delta) in enumerate(
+            ((0.1, 0.02), (0.0, -0.01), (-0.1, 0.0), (0.2, 0.03))
+        )
+    ]
+
+    rolling = _rolling_rows(rows, [], window_length=3)
+
+    assert len(rolling) == 2
+    assert rolling[0]["window_start"] == "2021-01-01"
+    assert rolling[0]["window_end"] == "2021-01-03"
+    assert rolling[0]["mean_delta_recall"] == 0.0
+    assert rolling[0]["positive_delta_day_fraction"] == 1 / 3
+    assert rolling[1]["mean_delta_recall"] == pytest.approx(1 / 30)
+
+
+def test_event_cluster_stability_removes_pressure_window_without_parameter_selection(tmp_path):
+    clusters_path = tmp_path / "pressure_event_clusters.csv"
+    clusters_path.write_text(
+        "cluster_id,start_date,end_date\npressure_001,2021-01-02,2021-01-03\n",
+        encoding="utf-8",
+    )
+    rows = [
+        {
+            "comparison": "A_vs_base",
+            "scope": "baseline_routes",
+            "signal_date": f"2021-01-0{index + 1}",
+            "incremental_recall": delta,
+            "random_excess_recall": random_delta,
+            "unique_target_hits_added": hits,
+        }
+        for index, (delta, random_delta, hits) in enumerate(
+            ((0.1, 0.02, 1), (0.0, 0.0, 0), (-0.1, -0.01, 1), (0.2, 0.03, 2))
+        )
+    ]
+
+    result = _event_cluster_rows(rows, clusters_path)
+
+    assert len(result) == 1
+    assert result[0]["cluster_signal_days"] == 2
+    assert result[0]["cluster_unique_target_hits"] == 1
+    assert result[0]["leave_cluster_out_mean_incremental_recall"] == pytest.approx(0.15)
+    assert result[0]["incremental_recall_change"] == pytest.approx(0.1)
+    assert result[0]["leave_cluster_out_random_recall_advantage"] == pytest.approx(0.025)
 
 
 def test_fixed_budget_primary_summary_requires_both_sides_to_fill_budget():
