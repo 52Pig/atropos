@@ -15,7 +15,7 @@ Agent 接手任务时，先阅读根目录的 [`AGENTS.md`](../AGENTS.md)。其�
 | [`RECALL_PIPELINE.md`](RECALL_PIPELINE.md) | 三阶段研究产物、指标解释、正式/探索因子状态和发布流程 |
 | [`RECALL_EVALUATION.md`](RECALL_EVALUATION.md) | 召回策略效果考核，含单路命中、自然扩容、固定预算增量召回率和评审模板 |
 | [`recall/README.md`](recall/README.md) | 召回策略索引，链接到效果汇总、评价口径、共性经验和各策略计算说明 |
-| [`recall/STRATEGY_DEMAND_POOL.md`](recall/STRATEGY_DEMAND_POOL.md) | 统一登记所有召回策略思路、假设、输入依赖、PIT 风险和研究状态 |
+| [召回策略需求池](recall/README.md#召回策略需求池) | 按期查阅研究假设、输入依赖、PIT 风险和研究状态 |
 | [`CHANGELOG.md`](CHANGELOG.md) | 未发布和历史变更记录 |
 
 项目根目录的 [`README.md`](../README.md) 是面向使用者的概览和快速开始。

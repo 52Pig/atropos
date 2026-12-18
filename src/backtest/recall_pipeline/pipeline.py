@@ -8,8 +8,9 @@ import logging
 import math
 import platform
 import shutil
+from bisect import bisect_left, bisect_right
 from dataclasses import replace
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -86,6 +87,27 @@ class RecallPipelineRunner:
             )
             if value
         ]
+        for specification in config.factors:
+            params = specification.get("params", {})
+            minute_root = params.get("minute_data_root") if isinstance(params, dict) else None
+            if not minute_root:
+                continue
+            root = Path(minute_root).expanduser().resolve()
+            partition_paths = sorted(
+                path
+                for year in root.iterdir()
+                if year.is_dir() and year.name.isdigit()
+                for path in year.glob("hs_quant_base_*.json")
+            )
+            partition_dates = [
+                date.fromisoformat(f"{path.stem[-8:-4]}-{path.stem[-4:-2]}-{path.stem[-2:]}")
+                for path in partition_paths
+            ]
+            if partition_dates != sorted(set(partition_dates)):
+                raise ValueError(f"Minute PIT partitions must be uniquely sorted under {root}")
+            first = max(0, bisect_left(partition_dates, config.backtest.start_date) - 20)
+            last = bisect_right(partition_dates, config.backtest.end_date)
+            configured_inputs.extend(str(path) for path in partition_paths[first:last])
         self.input_files = describe_csv_inputs(
             config.backtest.data_root,
             [*configured_inputs, *config.external_inputs],
