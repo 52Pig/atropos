@@ -3,7 +3,12 @@ import json
 
 import pytest
 
-from backtest.recall_pipeline.multi_route_metrics import compute
+from backtest.recall_pipeline.multi_route_metrics import (
+    _comparison,
+    _day,
+    compute,
+)
+from backtest.recall_pipeline.recall_dashboard import render, validate
 
 
 def _write_csv(path, fields, rows):
@@ -102,6 +107,7 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     ]
     assert set(summaries) == {
         "baseline_only",
+        "all_routes",
         "route_only_r07a",
         "route_only_r07b",
         "baseline_plus_r07a",
@@ -119,6 +125,76 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     assert summaries["baseline_plus_r07a"]["mean_return_5d"] == pytest.approx(0.2 / 3)
     assert summaries["baseline_plus_r07a"]["max_drawdown"] == 0.0
     assert output_path.with_suffix(".html").is_file()
+    report = output_path.with_suffix(".html").read_text(encoding="utf-8")
+    assert 'lang="zh-CN"' in report
+    assert "召回策略回测报告" in report
+    assert "未来五日标签存在重叠" in report
+    assert "viewport" in report
+    assert "https://" not in report
     metadata = json.loads(output_path.with_suffix(".json").read_text(encoding="utf-8"))
     assert metadata["run_id"] == "fixture-run"
     assert metadata["dataset_version"] == "v2"
+    base = summaries["baseline_only"]
+    assert (base["hits"], base["candidates"], base["targets"], base["pool"]) == (1, 2, 3, 5)
+    assert summaries["all_routes"]["truncated"] == 1
+    assert summaries["baseline_plus_r07a"]["micro_f1"] == pytest.approx(4 / 6)
+    extra = metadata["comparisons"]["baseline_plus_r07a"]
+    assert extra["random_expected_hits"] == 0.25
+    assert extra["random_excess_hits"] == 0.25
+    assert extra["fixed"]["net_hits"] is None
+    metadata["run_id"] = "<script>alert(1)</script>"
+    assert "&lt;script&gt;" in render(metadata)
+    del metadata["summaries"]["baseline_only"]["micro_recall"]
+    with pytest.raises(ValueError, match="micro_recall"):
+        validate(metadata)
+
+    for date in ("20210104", "20210105"):
+        _write_csv(
+            recall_root / "momentum" / f"{date}.csv",
+            ["symbol", "rank", "side"],
+            [dict(symbol="missing", rank=1, side="long")],
+        )
+
+    def rerun():
+        compute(
+            run_root,
+            output_path,
+            cap=1,
+            dataset_root=dataset_root,
+            baseline_routes=("momentum",),
+            added_routes=("r07a",),
+        )
+        return json.loads(output_path.with_suffix(".json").read_text(encoding="utf-8"))
+
+    summary = rerun()["summaries"]["baseline_plus_r07a"]
+    assert summary["sent"] == 2 and summary["candidates"] == 0
+    assert summary["mean_precision"] is None
+    assert summary["max_drawdown"] is summary["cumulative_equal_weight_return"] is None
+    labels = dataset_root / "labels" / "202101.csv"
+    labels.write_text(
+        labels.read_text(encoding="utf-8-sig").replace(",valid,", ",not_matured,"), encoding="utf-8"
+    )
+    empty = rerun()
+    assert empty["effective_days"] == 0
+    assert empty["summaries"]["baseline_only"]["mean_recall"] is None
+    (recall_root / "r07a" / "20210104.csv").unlink()
+    with pytest.raises(ValueError, match="misaligned"):
+        rerun()
+
+
+def test_joint_budget_and_rolling():
+    row = _day(
+        "2021-01-01",
+        {"a": ["A", "B"], "b": ["C"]},
+        ["a", "b"],
+        ["a"],
+        dict.fromkeys("ABC", None),
+        {"C"},
+        None,
+        2,
+    )
+    assert row["displaced"] == row["new_hits"] == row["net_hits"] == 1
+    result = _comparison([row] * 252, 10)
+    assert result["intervals"]["fixed_delta"]["lower_95"] == 1
+    assert result["weakest"]["random_excess_recall"] == 0
+    assert len(result["windows"]) == 1
