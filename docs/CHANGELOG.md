@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Register R-23 for price, volume, amount, turnover and price-volume convergence factors based on six moving-average windows. Preserve both raw and pause-as-missing variants, PIT data requirements, and the article's Rank IC and layered-backtest limitations. No implementation or backtest is included.
+
+- Register R-22 for the six genetic-programming daily cross-sectional factors F005–F010. Preserve their formulas, PIT market-cap and OHLCV requirements, article-methodology limitations, and independent per-factor recall evaluation. No implementation or backtest is included.
+
+- Register R-21 for retrieving stocks that closed at the daily limit in the same calendar month of the previous year. Define the point-in-time event window, date-aware price-limit rules, stable ranking, and random-expansion evaluation requirements. No implementation or backtest is included.
+
+- Revise the R-10 design around the user-provided futures strategy notes. Define the minute-bar MA trend bands, Fibonacci discount zone, a causal swing-point proposal, and a price-action confirmation proposal. Keep unquantified volume-profile and adaptive-timeframe ideas open for review. No implementation or backtest is included.
+- Expand the R-10 design with minute-quality gates, deterministic pivot confirmation, A-share limit-state diagnostics, frozen parameters, and a registered development/validation/final time split. Keep the strategy in design review with no implementation or label access.
+- Add the newly整理 Kelvin principles to R-10. Record hot-symbol selection, trend-structure confirmation, discount pullbacks, the confirmation buffer, risk-based position sizing, opportunity-cost rules, and the separation between recall features and execution controls.
+- Freeze the R-10 v0.4.0 development contract. Define exact route names, calculation order, pivot pairing, rejection precedence, output reconstruction requirements, and deterministic tests. Permit implementation and label-free audit while keeping performance evaluation blocked until the audit passes.
+- Implement and evaluate the frozen R-10 routes over 2021–2025. Store the run `r10_multi_period_discount_20210101_20251231_20261219T104649Z_6dfeb628`, including single-route, natural-expansion, random-control, annual-stability, CSV, and HTML artifacts. The three routes did not demonstrate positive equal-count random expansion value at B=500 and are recorded as research-concluded, not admitted, and paused for tuning.
+- Refine the R-10 evaluation conclusion after expert review. Keep `r10_trend_band` as the only follow-up expansion candidate because its daily equal-weight Recall random advantage is positive, while its daily hit-count random advantage is negative. Record both conflicting random-control definitions and defer formal admission pending an independent out-of-sample check. Keep `r10_trend_discount` and `r10_discount_price_action` out of the release pool.
+- Publish `r10_trend_band` v0.4.0 by explicit user decision. Add its standard PIT-minute `Factor` adapter, register the published route in the example pipeline configuration, and retain the conflicting random-control metrics as post-release monitoring requirements. The other two R-10 routes remain unpublished.
+
 - Standardize multi-route recall evaluation artifacts and fixed CSV schemas. Add published-baseline validation and the `recall review` schema checker for route-level exploration reports.
 
 - Complete the R-07 label-free audit, shared PIT factor implementation, future-pollution tests, and 2021-2025 v2 evaluation. Record Q95 stability limits, R-07A random-expansion evidence, R-07B's nested underperformance, B=500 underfill, F1 and overlapping-return diagnostics. Add 252-mature-day rolling stability and pressure-event leave-one-cluster-out results to incremental evaluations. Generalize the multi-route evaluator for explicit route sets, security identity aliases, mature zero-candidate dates, versioned JSON, and HTML reports. Neither view is approved for release. Record that no blind final sample split was registered before historical labels were accessed.

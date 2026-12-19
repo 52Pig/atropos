@@ -57,6 +57,20 @@
         }
       },
       {
+        "script": "recall_multi_period_discount",
+        "name": "r10_trend_band",
+        "status": "published",
+        "version": "0.4.0",
+        "release": {
+          "released_at": "2026-12-19",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/multi_period_technical_resonance.md#16-2021-2025-完整研究结果"
+        },
+        "params": {
+          "minute_data_root": "D:/tool/dataset/source_data/quant_data/point-in-time"
+        }
+      },
+      {
         "script": "recall_reversal",
         "name": "reversal_5",
         "status": "exploratory",
