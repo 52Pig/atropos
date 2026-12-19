@@ -27,6 +27,7 @@ from recall.recall_multi_period_discount import (
 from .incremental_evaluation import evaluate_incremental_recall
 from .intraday_price_elasticity_audit import SLOT_INDEX, _loads, _partitions
 from .label_evaluation import evaluate_outputs
+from .multi_route_metrics import compute as write_recall_report
 from .sell_pressure_research import (
     _eligible_stock,
     _reference_inputs,
@@ -384,7 +385,16 @@ def run_research(
             )
             for route in ROUTES
         }
+        report = write_recall_report(
+            final_root,
+            final_root / "evaluations" / "recall_report.csv",
+            dataset_root=dataset_root,
+            baseline_routes=("momentum_60_skip_1", "intraday_price_elasticity_ols"),
+            added_routes=tuple(ROUTES),
+            seed=20261219,
+        )
         summary = {
+            "recall_report": str(report.with_suffix(".html")),
             "run_id": run_id,
             "status": "complete",
             "recall_root": str(final_root / "recall"),
