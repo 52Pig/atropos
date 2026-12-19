@@ -129,7 +129,7 @@ Copy-Item config\recall_pipeline.example.json config\recall_pipeline.local.json
 
 相对路径以 JSON 配置文件所在目录为基准。建议第一次运行保留 `fill_model=next_open`，这表示收盘后形成的信号在下一交易日开盘尝试成交。
 
-参考配置中包含已正式登记的 `momentum_60_skip_1` 与 R-18 OLS 因子。R-18 OLS 配置需要指向本机 PIT 分钟数据目录。若只做探索，应将该因子状态设为 `exploratory` 并移除 release 记录。阶段二默认只读取正式发布因子。
+参考配置中包含已正式登记的 `momentum_60_skip_1`、R-18 OLS 和 R-10 `r10_trend_band` 因子。R-18 OLS 与 R-10 趋势带配置需要指向本机 PIT 分钟数据目录。若只做探索，应将对应因子状态设为 `exploratory` 并移除 release 记录。阶段二默认只读取正式发布因子。
 
 ## 4. 运行顺序
 
