@@ -8,7 +8,7 @@
 
 | 期次 | 研究方向 | 编号 |
 |---|---|---|
-| [一期](STRATEGY_DEMAND_POOL.md) | 从行情、成交、行业、基本面和事件提出假设 | R-01 至 R-23 |
+| [一期](STRATEGY_DEMAND_POOL.md) | 从行情、成交、行业、基本面和事件提出假设 | R-01 至 R-24 |
 | [二期](STRATEGY_DEMAND_POOL_PHASE_2.md) | 从历史达标事件和已有组合遗漏的股票中寻找规律 | N-01 至 N-08 |
 | [三期](STRATEGY_DEMAND_POOL_PHASE_3.md) | 研究达标路径、交易制度、跨市场信息与召回名额分配 | T-01 至 T-15 |
 | [四期](STRATEGY_DEMAND_POOL_PHASE_4.md) | 研究多路信号关系、状态变化、交易行为与组合决策 | F-01 至 F-13 |
@@ -46,6 +46,7 @@
 
 | 策略方向 | 设计文档 | 状态 |
 |---|---|---|
+| 隐性吸筹代理 R-02 | [设计与回测 v0.1.1](hidden_accumulation_proxy.md) | 2021–2025 回测完成，随机扩容优势未证明，当前版本不准入上线 |
 | 多周期折价共振 R-10 | [详细设计 v0.4.0](multi_period_technical_resonance.md) | `r10_trend_band` v0.4.0 已按用户决定发布；另外两路不建议上线，持续监控随机口径冲突 |
 | 龙虎榜、竞价与异动 R-15 | [详细设计 v0.3.1](leaderboard_auction_anomaly.md) | 第三轮研究设计有条件通过；策略未冻结；逐路数据审计中；未回测 |
 | 成交集中度突变 R-20 | [设计与历史评价](intraday_amount_concentration.md) | 当前版本归档、暂停调参；相对等数量随机扩容未证明有优势，仅保留分层线索 |
