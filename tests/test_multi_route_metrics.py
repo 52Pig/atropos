@@ -141,6 +141,11 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     extra = metadata["comparisons"]["baseline_plus_r07a"]
     assert extra["random_expected_hits"] == 0.25
     assert extra["random_excess_hits"] == 0.25
+    assert extra["random_expected_f1"] is not None
+    assert extra["random_f1_advantage"] is not None
+    assert extra["intervals"]["random_f1_advantage"]["observations"] == 2
+    assert extra["rolling_windows"] == 0
+    assert extra["rolling_positive_hit_window_fraction"] is None
     assert extra["fixed"]["net_hits"] is None
     metadata["run_id"] = "<script>alert(1)</script>"
     assert "&lt;script&gt;" in render(metadata)
@@ -198,3 +203,5 @@ def test_joint_budget_and_rolling():
     assert result["intervals"]["fixed_delta"]["lower_95"] == 1
     assert result["weakest"]["random_excess_recall"] == 0
     assert len(result["windows"]) == 1
+    assert result["rolling_windows"] == 1
+    assert result["rolling_positive_hit_window_fraction"] == 0

@@ -133,6 +133,7 @@ def write_market_inputs(
     source_records = []
     total_stock_days = 0
     total_status_records = 0
+    skipped_invalid_ohlc = 0
     known_st: dict[str, bool] = {}
     for partition_number, path in enumerate(partitions, start=1):
         if time.monotonic() > deadline:
@@ -151,7 +152,19 @@ def write_market_inputs(
                 for symbol, record in records.items():
                     if not re.fullmatch(r"\d{6}", symbol):
                         continue
-                    values, info = daily_bar(record, trade_day)
+                    try:
+                        values, info = daily_bar(record, trade_day)
+                    except ValueError as exc:
+                        if str(exc) != "invalid OHLC ordering":
+                            raise
+                        skipped_invalid_ohlc += 1
+                        logger.warning(
+                            "Skipping invalid OHLC stock-day %s %s in %s",
+                            trade_day,
+                            symbol,
+                            path.name,
+                        )
+                        continue
                     if values[4] <= 0:
                         continue
                     year_rows[symbol].append(
@@ -238,7 +251,7 @@ def write_market_inputs(
             "sha256": hashlib.sha256(index_file.read_bytes()).hexdigest(),
         }
     )
-    return source_records, total_stock_days, len(index_records)
+    return source_records, total_stock_days, len(index_records), skipped_invalid_ohlc
 
 
 def write_point_in_time_fundamentals(
@@ -464,7 +477,7 @@ def main() -> None:
         )
         print(f"Exported {action_count} dated corporate actions", flush=True)
     else:
-        source_records, stock_days, benchmark_days = write_market_inputs(
+        source_records, stock_days, benchmark_days, skipped_invalid_ohlc = write_market_inputs(
             arguments.input,
             arguments.benchmark_input,
             arguments.output,
@@ -495,6 +508,7 @@ def main() -> None:
             "partitions": source_records,
             "stock_days": stock_days,
             "benchmark_days": benchmark_days,
+            "skipped_invalid_ohlc_stock_days": skipped_invalid_ohlc,
         }
         manifest_path = arguments.output / "pit_conversion_manifest.json"
         manifest_path.write_text(

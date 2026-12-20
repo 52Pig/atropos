@@ -8,10 +8,10 @@ MICRO = "pool:评价池M targets:达标P candidates:候选N hits:命中H micro_p
 QUALITY = "precision_days:精度日 recall_days:召回日 empty_days:空池日 full_days:触顶日 truncated:累计截断 mean_fill:填充率% label_coverage:标签覆盖% mean_pool:日均M mean_targets:日均P"
 RETURN = "mean_return_5d:候选5日% mean_pool_return:评价池5日% mean_excess_return:超额% median_return_5d:日均值中位% micro_return_5d:微平均% cumulative_equal_weight_return:累计诊断% max_drawdown:诊断回撤% return_observations:收益日 return_count:观测数"
 NEW = "added:新增送评 random_sample_count:有效新增 unique_days:有效新增日 overlap:重复 overlap_hits:重复命中 new_hits:新增命中 unique_precision:独有精度% micro_unique_precision:微独有精度% unique_lift:独有Lift delta:ΔRecall~"
-RANDOM = "random_days:评价日 random_expected_hits:期望命中 random_expected_recall_increment:期望增量~ random_excess_hits:命中优势 random_excess_recall:调整后增量~ positive:正日 zero:零日 negative:负日 joint_days:共同满额日"
+RANDOM = "random_days:评价日 random_expected_hits:期望命中 random_expected_recall_increment:期望增量~ random_excess_hits:命中优势 random_excess_recall:调整后增量~ random_expected_f1:随机扩容F1% random_f1_advantage:F1额外贡献~ rolling_windows:252日窗口 rolling_positive_hit_window_fraction:命中优势正窗口% rolling_positive_recall_window_fraction:Recall优势正窗口% positive:Recall正日 zero:零日 negative:Recall负日 joint_days:共同满额日"
 FIXED = "added:进入 displaced:挤出 new_hits:进入命中 lost_hits:挤出命中 net_hits:净增命中 precision:Precision% recall:Recall% f1:F1% fixed_delta:ΔRecall~"
 EXTERNAL = "version:版本 ic:IC icir:ICIR rank_ic:RankIC rank_icir:RankICIR annual_return:账户年化% max_drawdown:账户回撤% sharpe_ratio:Sharpe annual_volatility:年化波动%"
-WINDOW = "random_excess_hits:命中优势 random_excess_recall:调整后增量~ fixed_delta:满额增量~"
+WINDOW = "random_excess_hits:命中优势 random_excess_recall:调整后增量~ random_f1_advantage:F1额外贡献~ fixed_delta:满额增量~"
 
 
 def columns(spec):
@@ -77,14 +77,19 @@ def validate(data):
     for row in data["comparisons"].values():
         require(row, ["fixed", "windows", "weakest", "intervals"])
         require(row["fixed"], [k for k, _ in columns(FIXED)])
-        for k in ("random_excess_hits", "random_excess_recall", "fixed_delta"):
+        for k in (
+            "random_excess_hits",
+            "random_excess_recall",
+            "random_f1_advantage",
+            "fixed_delta",
+        ):
             require(row["intervals"][k], ["lower_95", "upper_95", "observations", "mean"])
         if len(row["windows"]) != max(0, data["effective_days"] - 251):
             raise ValueError("Incomplete rolling windows")
         for window in row["windows"]:
             require(
                 window,
-                "start end days positive observed fill random_excess_recall fixed_delta".split(),
+                "start end days positive observed fill random_excess_recall random_f1_advantage fixed_delta".split(),
             )
 
 
@@ -206,8 +211,14 @@ def render(data):
             v, b = group[k], baseline[k]
             change = fmt(v - b, "~") if v is not None and b is not None else "NA"
             metrics += f"<div>{label}<strong>{fmt(v, '%')}</strong><small>{change}</small></div>"
+        f1_ci = row["intervals"]["random_f1_advantage"]
+        f1_interval = (
+            f"[{fmt(f1_ci['lower_95'], '~')}, {fmt(f1_ci['upper_95'], '~')}]"
+            if f1_ci["lower_95"] is not None
+            else "NA"
+        )
         cards.append(
-            f'<article><h3>{name(key)}</h3><mark>{verdict}</mark>　日均命中差 {fmt(row["random_excess_hits"])} 只　调整后 Recall {fmt(row["random_excess_recall"], "~")}<div class="grid">{metrics}</div></article>'
+            f'<article><h3>{name(key)}</h3><mark>{verdict}</mark>　日均命中差 {fmt(row["random_excess_hits"])} 只　调整后 Recall {fmt(row["random_excess_recall"], "~")}<p>随机扩容 F1 {fmt(row["random_expected_f1"], "%")}　·　F1 额外贡献 {fmt(row["random_f1_advantage"], "~")}　95% CI {f1_interval}</p><div class="grid">{metrics}</div></article>'
         )
     years = table(data["annual"], MACRO + " " + WINDOW) if data["annual"] else "NA · 无有效日"
     stability = "".join(
@@ -227,7 +238,7 @@ def render(data):
     cis = {
         k: {
             s + t: r["intervals"][s][t]
-            for s in ("random_excess_recall", "fixed_delta")
+            for s in ("random_excess_recall", "random_f1_advantage", "fixed_delta")
             for t in ("lower_95", "upper_95", "observations")
         }
         for k, r in comp.items()
@@ -246,7 +257,7 @@ def render(data):
 <details><summary>微平均与累计分母</summary>{table(rows, MICRO)}<p>Precision = H/N　 Recall = H/P　 F1 = 2H/(N+P)　 Lift = Precision ÷ (P/M)</p></details></section>
 <section id="extra"><h2>02　新增候选质量</h2>{table(comp, NEW)}{table(comp, RANDOM)}
 <p>正、零、负按命中优势计日。区间采用 20 日移动区块重采样 2,000 次，少于 20 个观测时区间为 NA。pp 表示百分点。</p>
-{table(cis, "random_excess_recallobservations:有效日 random_excess_recalllower_95:调整下界~ random_excess_recallupper_95:调整上界~ fixed_deltaobservations:满额有效日 fixed_deltalower_95:替换下界~ fixed_deltaupper_95:替换上界~")}</section>
+{table(cis, "random_excess_recallobservations:有效日 random_excess_recalllower_95:调整下界~ random_excess_recallupper_95:调整上界~ random_f1_advantageobservations:F1有效日 random_f1_advantagelower_95:F1额外贡献下界~ random_f1_advantageupper_95:F1额外贡献上界~ fixed_deltaobservations:满额有效日 fixed_deltalower_95:替换下界~ fixed_deltaupper_95:替换上界~")}</section>
 <section id="capacity"><h2>03　容量与满额替换 · B={cap}</h2>{table(rows, QUALITY)}
 <p>每路 Top100，按名次轮询去重后截断。送评数量按冻结名单统计，未满额保留空位。有效候选仅含标签有效的股票。</p>
 <h3>{limits}</h3>{table({k: r["fixed"] for k, r in comp.items()}, FIXED)}</section>
