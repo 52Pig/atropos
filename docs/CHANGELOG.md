@@ -133,3 +133,4 @@
 - Applied one formatter policy across the complete Python tree, including retained scripts, while keeping lint scope limited to supported maintained code.
 - Rewrote the architecture and architecture-constraints documents in Chinese and added system-context, module-dependency, runtime-sequence, and data-flow diagrams.
 - Close the R-19 volatility-expansion study after independent 2016-2020 validation. Document the frozen 0.75 route's failed replication, cross-zero random advantages, negative excess return, and the decision to keep every R-19 route unpublished.
+- Add and evaluate R-11 tail price/amount anomaly routes over 2021–2025. All four routes fall below the three-route baseline on merged Precision and have negative random-expansion hit advantages. Keep R-11 unpublished and archive the current definition.
