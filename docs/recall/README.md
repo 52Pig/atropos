@@ -53,6 +53,7 @@
 | 缩量止跌 `sell_pressure_decay` | [详细设计 v0.6](sell_pressure_decay.md) | 研究结题；当前系列暂停调参，不上线 |
 | 放量承接 `sell_pressure_absorption` | [详细设计 v0.4](sell_pressure_absorption.md) | 研究结题；撤回 G11 保留建议，全系列暂停 |
 | 日内波动率效应基础验证 R-17 | [设计、计算与评估结果](intraday_volatility_effect.md) | 历史探索完成，五路不准入上线；早盘下跌与 G0 作为同类候选 |
+| 波动率扩张 R-19 | [设计与评价及 v0.3.0 评价](volatility_expansion.md) | `0.75` 昨日状态门槛冻结为优先灰度验证候选；等待独立样本外验证；其余 R-19 路由未发布 |
 | 市场恐慌错杀 R-07 | [设计、审计与评价 v0.2.1](market_panic_resilience.md) | 研究结题、全系列不上线；A 精度稀释，C 精度提高但没有有效多路增益 |
 
 新策略进入开发前先查需求池和现有策略索引，避免重复定义。策略状态和结果以[效果汇总](SUMMARY.md)为准。
@@ -66,3 +67,6 @@
 5. 当前准入决定见[策略效果汇总](SUMMARY.md)。策略状态变化时同步更新汇总、策略详情和 changelog。
 
 从项目文档索引的“召回策略”条目进入本目录。
+### R-19 final status
+
+Independent validation is complete. All volatility-expansion routes are closed and unpublished because the frozen candidate did not establish stable random-expansion superiority or positive candidate quality in 2016-2020.

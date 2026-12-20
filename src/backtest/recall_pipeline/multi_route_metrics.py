@@ -203,6 +203,14 @@ def _day(day, lists, order, base, valid, targets, pool_return, cap):
     removed = len(lost & targets)
     count = len(eligible - prior)
     delta = ratio(new_hits - removed, p)
+    random_metrics = _random_expansion_metrics(prior, new, targets, set(valid), p)
+    baseline_candidates = len(prior & valid.keys())
+    baseline_hits = len(prior & valid.keys() & targets)
+    random_candidates = baseline_candidates + random_metrics["random_sample_count"]
+    random_f1 = None
+    if random_metrics["random_expected_hits"] is not None:
+        random_hits = baseline_hits + random_metrics["random_expected_hits"]
+        random_f1 = ratio(2 * random_hits, random_candidates + p)
     result.update(
         added=len(new),
         overlap=len(extra & prior),
@@ -216,7 +224,9 @@ def _day(day, lists, order, base, valid, targets, pool_return, cap):
         delta=delta,
         joint=joint,
         fixed_delta=delta if joint else None,
-        **_random_expansion_metrics(prior, new, targets, set(valid), p),
+        **random_metrics,
+        random_expected_f1=random_f1,
+        random_f1_advantage=(result["f1"] - random_f1 if random_f1 is not None else None),
     )
     return result
 
@@ -226,7 +236,10 @@ def _window(rows):
         start=rows[0]["date"],
         end=rows[-1]["date"],
         days=len(rows),
-        **{k: average(r[k] for r in rows) for k in ("random_excess_recall", "fixed_delta", "fill")},
+        **{
+            k: average(r[k] for r in rows)
+            for k in ("random_excess_recall", "random_f1_advantage", "fixed_delta", "fill")
+        },
         positive=sum((r["random_excess_recall"] or 0) > 0 for r in rows),
         random_excess_hits=average(r["random_excess_hits"] for r in rows),
         observed=sum(r["random_excess_recall"] is not None for r in rows),
@@ -240,9 +253,20 @@ def _comparison(rows, seed):
     def interval(k):
         return block_bootstrap_mean_interval([r[k] for r in rows if r[k] is not None], seed=seed)
 
-    keys = "added random_sample_count overlap overlap_hits new_hits unique_precision unique_lift random_expected_recall_increment random_expected_hits random_excess_hits random_excess_recall delta".split()
+    keys = "added random_sample_count overlap overlap_hits new_hits unique_precision unique_lift random_expected_recall_increment random_expected_hits random_excess_hits random_excess_recall random_expected_f1 random_f1_advantage delta".split()
     return {
         **{k: average(r[k] for r in rows) for k in keys},
+        "rolling_windows": len(windows),
+        "rolling_positive_hit_window_fraction": average(
+            float(w["random_excess_hits"] > 0)
+            for w in windows
+            if w["random_excess_hits"] is not None
+        ),
+        "rolling_positive_recall_window_fraction": average(
+            float(w["random_excess_recall"] > 0)
+            for w in windows
+            if w["random_excess_recall"] is not None
+        ),
         "micro_unique_precision": ratio(
             sum(r["new_hits"] for r in rows), sum(r["random_sample_count"] for r in rows)
         ),
@@ -267,7 +291,13 @@ def _comparison(rows, seed):
             )
         },
         "intervals": {
-            k: interval(k) for k in ("random_excess_hits", "random_excess_recall", "fixed_delta")
+            k: interval(k)
+            for k in (
+                "random_excess_hits",
+                "random_excess_recall",
+                "random_f1_advantage",
+                "fixed_delta",
+            )
         },
         "windows": windows,
         "weakest": min(
@@ -387,7 +417,12 @@ def compute(
                 **(
                     _window(group)
                     if name in comparisons
-                    else dict(random_excess_recall=None, fixed_delta=None, random_excess_hits=None)
+                    else dict(
+                        random_excess_recall=None,
+                        random_f1_advantage=None,
+                        fixed_delta=None,
+                        random_excess_hits=None,
+                    )
                 ),
             }
     info = {
