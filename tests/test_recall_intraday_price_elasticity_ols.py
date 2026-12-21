@@ -5,6 +5,7 @@ import numpy as np
 
 from recall.recall_intraday_price_elasticity_ols import (
     IntradayPriceElasticityOLS,
+    _historical_amount_medians,
 )
 from backtest.recall_pipeline.intraday_price_elasticity_audit import SLOTS
 
@@ -50,6 +51,20 @@ def _partition_payload(day, *, signal=False):
             "d": rows,
         }
     return payload
+
+
+def test_historical_amount_medians_vectorize_positive_observation_rule():
+    history = np.full((20, 3), np.nan)
+    history[:18, 0] = np.arange(1, 19, dtype=float)
+    history[:17, 1] = np.arange(1, 18, dtype=float)
+    history[:19, 2] = np.arange(1, 20, dtype=float)
+    history[0, 2] = 0.0
+
+    result = _historical_amount_medians(history)
+
+    np.testing.assert_allclose(result[0], 9.5)
+    assert np.isnan(result[1])
+    np.testing.assert_allclose(result[2], 10.5)
 
 
 def test_ols_factor_uses_only_prior_sessions_and_keeps_positive_scores(tmp_path):

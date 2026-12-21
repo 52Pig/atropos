@@ -22,6 +22,18 @@ from backtest.recall_pipeline.intraday_price_elasticity_audit import (
 from .base import Factor
 
 
+def _historical_amount_medians(history_values: np.ndarray) -> np.ndarray:
+    valid = np.isfinite(history_values) & (history_values > 0)
+    eligible_slots = valid.sum(axis=0) >= MIN_HISTORY
+    medians = np.full(history_values.shape[1], np.nan)
+    if eligible_slots.any():
+        positive_values = np.where(
+            valid[:, eligible_slots], history_values[:, eligible_slots], np.nan
+        )
+        medians[eligible_slots] = np.nanmedian(positive_values, axis=0)
+    return medians
+
+
 class IntradayPriceElasticityOLS(Factor):
     """Rank stocks by positive minute OLS slope against their T-1 baseline."""
 
@@ -99,12 +111,7 @@ class IntradayPriceElasticityOLS(Factor):
                         and len(history) == HISTORY_DAYS
                     ):
                         history_values = np.stack(tuple(history))
-                        positive_history = np.isfinite(history_values) & (history_values > 0)
-                        medians = np.full(236, np.nan)
-                        for slot in range(236):
-                            observations = history_values[:, slot][positive_history[:, slot]]
-                            if len(observations) >= MIN_HISTORY:
-                                medians[slot] = float(np.median(observations))
+                        medians = _historical_amount_medians(history_values)
                         valid = parsed["valid"] & np.isfinite(medians) & (medians > 0)
                         slots = np.flatnonzero(valid)
                         if len(slots) >= MIN_OBSERVATIONS:

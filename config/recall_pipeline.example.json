@@ -71,6 +71,36 @@
         }
       },
       {
+        "script": "recall_gp_daily_factor",
+        "name": "r22_v03_f010_percentile",
+        "status": "published",
+        "version": "1.0.0",
+        "release": {
+          "released_at": "2026-12-21",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/gp_daily_factors.md#发布决定"
+        },
+        "params": {
+          "variant": "F010",
+          "benchmark": "000300"
+        }
+      },
+      {
+        "script": "recall_gp_daily_factor",
+        "name": "r22_v03_f008_reverse",
+        "status": "published",
+        "version": "1.0.0",
+        "release": {
+          "released_at": "2026-12-21",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/gp_daily_factors.md#发布决定"
+        },
+        "params": {
+          "variant": "F008",
+          "benchmark": "000300"
+        }
+      },
+      {
         "script": "recall_reversal",
         "name": "reversal_5",
         "status": "exploratory",

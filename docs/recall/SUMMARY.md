@@ -148,11 +148,11 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 
 ### 当前准入决定
 
-截至 2026-12-18，`momentum_60_skip_1` 与 `intraday_price_elasticity_ols` 纳入正式召回配置。OLS 的发布依据为用户明确决定，完整 v2 评价同时显示其自然扩容后 Precision 低于动量基线，当前未形成 B=500 共同满额替换样本。其他已评估路线维持原淘汰决定。发布状态不替代效果指标或样本外验证。
+截至 2026-12-21，正式召回配置纳入 `momentum_60_skip_1`、`intraday_price_elasticity_ols`、`r10_trend_band`、`r22_v03_f010_percentile` 和 `r22_v03_f008_reverse`。R-22 两路依据用户明确批准及 2016–2020 路线级确认报告发布。三路基线加入两路后，日均候选 418.77，Precision 16.326%，Recall 16.598%，F1 14.057%；等量随机命中、Recall、F1 优势区间下限均为正。匹配覆盖率为 85.91%，匹配结论仍属不可判定；字段首次可用时点及供应商修订链未确认。发布状态不替代这些数据契约记录。
 
 | 准入状态 | 策略 |
 |---|---|
-| 可上线 | `momentum_60_skip_1`、`intraday_price_elasticity_ols` |
+| 可上线 | `momentum_60_skip_1`、`intraday_price_elasticity_ols`、`r10_trend_band`、`r22_v03_f010_percentile`、`r22_v03_f008_reverse` |
 | 淘汰当前版本 | `reversal_5`、`reversal_20`、`illiquidity_20`、`low_turnover_20`、`value_bp`、`small_size`、`low_volatility_20`、`value_ep_ttm`、`low_beta_60`、`rsi_reversal_14` |
 
 “淘汰当前版本”保留历史文件和结果作为经验，不代表禁止将来提出公式、输入或参数不同的新版本。上线执行仍需遵循正式因子版本与 release 记录契约。
@@ -243,3 +243,13 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 ### R-19 final closure
 
 The complete R-19 family is closed after 2016-2020 independent validation. No route is published, grey-released, or approved for production. The frozen 0.75 yesterday-state route failed to reproduce its in-sample advantage, with random hit-count and random-F1 intervals crossing zero. Static total volatility remains a documented historical control only and is not an approved recall route. See [R-19 design and evaluation](volatility_expansion.md).
+
+### R-21/R-22/R-23 review update
+
+R-21 is retained at P2 for additional seasonality and event-coverage validation. The 2021–2025 B=500 study showed positive random-expansion increments, but `other_months` was not evaluated and minute-derived event coverage/rule exceptions remain unresolved.
+
+At the time of this review, F010 percentile and F008 reverse were research priorities and no route was admitted. This status was later superseded by the route-level confirmation and explicit release decision recorded in the current admission section above.
+
+R-23's moving-average convergence recall direction is stopped after all nine computable routes failed to beat equal-count random hit expansion. Its factor calculations remain archived as possible future ranker material.
+
+The R-22 v0.3.0 design pre-registered strict-original, ablation, combination, PIT/matching audit, route-level confirmation, and pooled Holm requirements. The later confirmation and user release decision are documented in the current R-22 section above.

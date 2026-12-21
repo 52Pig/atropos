@@ -290,6 +290,7 @@ def write_point_in_time_fundamentals(
 
     source_records = []
     written_rows = 0
+    total_market_cap_rows = 0
     for partition_number, path in enumerate(partitions, start=1):
         source_day = parse_trade_date(path.stem[-8:])
         available_day = effective_dates.get(source_day)
@@ -302,7 +303,7 @@ def write_point_in_time_fundamentals(
         ):
             digest = hashlib.sha256()
             writer = csv.writer(output)
-            writer.writerow(["symbol", "date", "market_cap", "pe_ratio"])
+            writer.writerow(["symbol", "date", "market_cap", "total_market_cap", "pe_ratio"])
             for line in source:
                 digest.update(line)
                 if not line.strip():
@@ -326,17 +327,28 @@ def write_point_in_time_fundamentals(
                     ):
                         continue
                     circ_mv = post_close.get("circ_mv")
+                    total_mv = post_close.get("total_mv")
                     pe_ttm = post_close.get("pe_ttm")
                     if circ_mv is None or pe_ttm is None:
                         continue
                     market_cap = float(circ_mv) * 100_000_000
+                    total_market_cap = (
+                        float(total_mv) * 100_000_000 if total_mv is not None else None
+                    )
                     pe_ratio = float(pe_ttm)
                     if not math.isfinite(market_cap) or market_cap <= 0:
                         continue
+                    if total_market_cap is not None and (
+                        not math.isfinite(total_market_cap) or total_market_cap <= 0
+                    ):
+                        total_market_cap = None
                     if not math.isfinite(pe_ratio):
                         continue
-                    writer.writerow([symbol, available_day.isoformat(), market_cap, pe_ratio])
+                    writer.writerow(
+                        [symbol, available_day.isoformat(), market_cap, total_market_cap, pe_ratio]
+                    )
                     written_rows += 1
+                    total_market_cap_rows += int(total_market_cap is not None)
         source_records.append(
             {
                 "source_path": str(path.resolve()),
@@ -367,6 +379,7 @@ def write_point_in_time_fundamentals(
         "availability_rule": "post-close fields become usable on the next observed PIT trading partition",
         "fields": {
             "market_cap": "post_close.circ_mv * 100000000 CNY; free-float market capitalization",
+            "total_market_cap": "post_close.total_mv * 100000000 CNY; total market capitalization",
             "pe_ratio": "post_close.pe_ttm; TTM P/E",
             "source_availability": "metadata daily_feature_availability=next_trading_day_or_later",
             "source_validation": "daily_basic_available and supplemental_field_groups source availability",
@@ -374,6 +387,7 @@ def write_point_in_time_fundamentals(
         "provider_revision_history_verified": False,
         "partitions": source_records,
         "rows": written_rows,
+        "total_market_cap_rows": total_market_cap_rows,
     }
     (output_root / "manifest.json").write_text(
         json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

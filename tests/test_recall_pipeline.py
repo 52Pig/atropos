@@ -565,6 +565,7 @@ def test_pit_fundamental_export_makes_close_facts_available_next_session(tmp_pat
                             }
                         },
                         "circ_mv": market_cap,
+                        "total_mv": market_cap * 2,
                         "pe_ttm": pe_ttm,
                     },
                 }
@@ -591,6 +592,7 @@ def test_pit_fundamental_export_makes_close_facts_available_next_session(tmp_pat
             "symbol": "000001",
             "date": "2021-01-05",
             "market_cap": "12000000000.0",
+            "total_market_cap": "24000000000.0",
             "pe_ratio": "12.0",
         }
     ]
