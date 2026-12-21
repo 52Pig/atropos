@@ -919,7 +919,7 @@ class CsvDataSource(DataSource):
                         continue
                     records[symbol] = {
                         field: float(row[field])
-                        for field in ("market_cap", "pe_ratio")
+                        for field in ("market_cap", "total_market_cap", "pe_ratio")
                         if row.get(field) not in (None, "")
                     }
             self._pit_fundamentals_cache[d] = records
@@ -1027,7 +1027,7 @@ class CsvDataSource(DataSource):
         }
         capabilities = set(self._metadata_capabilities)
         if self._point_in_time_fundamentals_path is not None:
-            capabilities.update({"market_cap", "pe_ratio"})
+            capabilities.update({"market_cap", "total_market_cap", "pe_ratio"})
         if self._historical_reference_path is not None:
             capabilities.add("pb_ratio")
         total = len(symbols)

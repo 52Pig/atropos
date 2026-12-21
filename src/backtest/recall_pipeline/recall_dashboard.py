@@ -171,6 +171,73 @@ def trend(row):
     <small>{windows[0]["end"]}　→　{windows[-1]["end"]}　·　中线 0　·　上下界 ±{scale * 100:.3f} pp</small>"""
 
 
+def _r22_sections(data):
+    if not any(
+        key in data
+        for key in (
+            "factor_diagnostics",
+            "multiple_testing_exploratory",
+            "f005",
+            "research_limitations",
+        )
+    ):
+        return "", ""
+
+    diagnostics = data.get("factor_diagnostics", {})
+
+    def fixed(value, digits):
+        return f"{value:.{digits}f}" if value is not None else "NA"
+
+    factor_rows = {
+        route: {
+            "observations": values.get("observations"),
+            "ic_days": values.get("ic_days"),
+            "rank_ic_days": values.get("rank_ic_days"),
+            "ic": fixed(values.get("ic"), 4),
+            "rank_ic": fixed(values.get("rank_ic"), 4),
+            "icir": fixed(values.get("icir"), 3),
+            "rank_icir": fixed(values.get("rank_icir"), 3),
+        }
+        for route, values in diagnostics.items()
+    }
+    factor_table = (
+        table(
+            factor_rows,
+            "observations:有效股票日 ic_days:IC日 rank_ic_days:RankIC日 ic:IC rank_ic:RankIC icir:ICIR rank_icir:RankICIR",
+        )
+        if factor_rows
+        else "NA · 未提供全池因子诊断"
+    )
+
+    correction = data.get("multiple_testing_exploratory", {})
+    holm_rows = {}
+    for metric, families in correction.get("results", {}).items():
+        for family, routes in families.items():
+            for route, values in routes.items():
+                row_name = f"{metric} / {family} / {route}"
+                holm_rows[row_name] = {
+                    "p_one_sided": f"{values['p_one_sided']:.5f}",
+                    "holm_adjusted_p": f"{values['holm_adjusted_p']:.5f}",
+                }
+    holm_table = (
+        table(holm_rows, "p_one_sided:单侧p holm_adjusted_p:Holm校正p")
+        if holm_rows
+        else "NA · 未提供多重检验校正"
+    )
+    f005 = data.get("f005", {})
+    f005_text = escape(str(f005.get("reason") or f005.get("status") or "NA"))
+    limitations = data.get("research_limitations", [])
+    limitation_html = "".join(f"<li>{escape(str(item))}</li>" for item in limitations)
+    return (
+        '<a href="#factor-review">因子诊断与校正</a>',
+        f'<section id="factor-review"><h2>06　R-22 因子诊断与多重检验</h2>'
+        f"<h3>全有效标签池逐日横截面 IC</h3>{factor_table}"
+        f"<h3>等量随机优势的族内 Holm 校正</h3>{holm_table}"
+        f"<h3>F005</h3><p>{f005_text}</p>"
+        f"<h3>研究限制</h3><ul>{limitation_html}</ul></section>",
+    )
+
+
 def render(data):
     validate(data)
     rows = data["summaries"]
@@ -243,12 +310,13 @@ def render(data):
         }
         for k, r in comp.items()
     }
+    extra_nav, extra_sections = _r22_sections(data)
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>召回策略回测报告 · {escape(data["run_id"])}</title><style>{CSS}</style></head>
 <body><header><div><b>◩　ATROPOS</b>　 /　 RECALL RESEARCH　 ·　 B={cap}</div></header>
 <main><small>{intro}</small><h1>召回策略回测报告</h1>
 <p>{escape(data["run_id"])}　·　v2 次日最高价至第 5 日收盘收益超过 3%</p>
-<nav><a href="#compare">组合指标</a><a href="#extra">新增质量</a><a href="#capacity">容量与替换</a><a href="#years">稳定性</a><a href="#returns">收益与 IC</a><a href="#audit">数据审计</a></nav>
+<nav><a href="#compare">组合指标</a><a href="#extra">新增质量</a><a href="#capacity">容量与替换</a><a href="#years">稳定性</a><a href="#returns">收益与 IC</a><a href="#audit">数据审计</a>{extra_nav}</nav>
 <p class="warning">{warning}。基线为 {escape(" + ".join(data["baseline_routes"]))}。下方变化相对基线，命中优势相对等量随机。单项优势不能直接决定上线。</p>
 <div class="cards">{"".join(cards)}</div>
 <section><h2>等量随机对照　<small>日均命中优势 · 只 / 日</small></h2>{intervals(comp)}
@@ -265,7 +333,8 @@ def render(data):
 <section id="returns"><h2>05　收益诊断与独立回测</h2><p class="warning">未来五日标签存在重叠。每日候选平均收益连续复合可能接近 −100%，累计诊断收益与诊断回撤不能解释为可交易账户业绩。</p>
 {table(rows, RETURN)}<h3>五日因子相关性与多头账户</h3>{table(data["external"], EXTERNAL)}
 <p>NA 表示原运行的 factor_catalog 没有对应五日横截面统计或账户结果。禁止用入选股票代替全截面计算 IC。</p></section>
-<section id="audit"><h2>06　数据质量与复现</h2><p>标签状态　{escape(json.dumps(q["labels"], ensure_ascii=False))}　·　排除 {len(q["excluded"])} 日</p>
+{extra_sections}
+<section id="audit"><h2>07　数据质量与复现</h2><p>标签状态　{escape(json.dumps(q["labels"], ensure_ascii=False))}　·　排除 {len(q["excluded"])} 日</p>
 <h3>候选拒绝原因</h3><pre>{escape(json.dumps(q["rejects"], ensure_ascii=False, indent=2)) if q["rejects"] else "NA · 未提供拒绝明细"}</pre>
 <details><summary>标签原因、排除日期、配置和指纹</summary><pre>{escape(json.dumps(meta, ensure_ascii=False, indent=2))}</pre></details></section>
 </main><script>{JS}</script></body></html>"""

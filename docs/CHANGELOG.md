@@ -1,7 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- Published R-22 F010 percentile and F008 reverse as separate v1.0.0 recall routes by explicit user decision. Added daily-bar adapters, deterministic formula/window tests, release records, and the 2016–2020 confirmation evidence. Preserve the 85.91% matched coverage limitation and unresolved production field timing/provider revision evidence.
+
 ## Unreleased
 
+- Record the earlier R-22 review priorities and formula mismatch. Keep the evaluated F010 percentile-rank route distinct from the registered raw-rank formula. Later confirmation and the explicit release decision are recorded above.
+- Update the demand pool from the three-route review: retain R-21 for other-month seasonality and event-coverage checks, promote R-22 F010 percentile/F008 reverse for focused research, and stop the R-23 convergence recall direction while retaining its factors as future ranker material.
 - Add the R-19 volatility-expansion design. Freeze the historical low-volatility state, T-day expansion score, R-17 static-volatility control, PIT boundaries, label-free audit, future-pollution tests, and B=500 evaluation contract. No implementation or backtest is included.
 - Revise R-19 to v0.2.0 after design review. Add the five-day persistent low-volatility comparison, small-denominator and liquidity diagnostics, same-day-volatility matched control, separate complete-slot and valid-return gates, pre-backtest admission thresholds, and the rule that B=500 fixed replacement is NA when the registered routes cannot fill 500 candidates. Permit label-free audit only.
 - Refine the R-19 v0.2.0 review wording. Allow up to 5% missing expected minute slots before rejection, require all 5 recent history days for the persistent-low-volatility state, freeze RV-decile and liquidity-quintile matching with a `1e-4` small-denominator flag, correct the three-route baseline capacity to 300 plus one R-19 route, and remove small-budget replacement as a standalone admission veto.
@@ -17,6 +23,10 @@
 - Register R-23 for price, volume, amount, turnover and price-volume convergence factors based on six moving-average windows. Preserve both raw and pause-as-missing variants, PIT data requirements, and the article's Rank IC and layered-backtest limitations. No implementation or backtest is included.
 
 - Register R-22 for the six genetic-programming daily cross-sectional factors F005–F010. Preserve their formulas, PIT market-cap and OHLCV requirements, article-methodology limitations, and independent per-factor recall evaluation. No implementation or backtest is included.
+- Revise R-22 to v0.2.0 after review. Preregister formula-specific standardized variants, matched style controls, and Holm correction; audit the full 2021–2025 rolling input windows for F006–F010 across all 5,925 daily-market files. F005 market-cap coverage and production PIT timing remain unresolved. The label-free audit script is `scripts/research/r22_label_free_coverage.py`; no strategy or performance backtest is included.
+- Clarify R-22 review limits: full input windows do not imply PIT eligible candidates, matched-subset results cannot be generalized when coverage is biased, and any cross-family route selection requires pooled Holm correction across all 16 non-identical hypotheses.
+- Add the R-22 v0.1.0 design proposal and a 15-session, label-free PIT coverage sample. Record 97.03% sampled total-market-value coverage, unresolved `next_trading_day_or_later` availability, and absent provider-revision evidence. Keep full audit, parameter freeze, implementation, label access, and backtest pending.
+- Implement R-22 F006–F010 raw, reverse-order and non-identical scale variants, excluding the benchmark index from factor cross-sections. Run the frozen 2021–2025 candidates through shared v2 and B=500 multi-route evaluation with equal-count random hit/Recall/F1 intervals, annual/rolling stability, pooled daily IC diagnostics and family-wise Holm correction. Record F010 standardized as the strongest exploratory route while F005 remains unevaluated and PIT timing, provider revisions, full eligible-universe coverage and matched controls remain unresolved.
 
 - Register R-21 for retrieving stocks that closed at the daily limit in the same calendar month of the previous year. Define the point-in-time event window, date-aware price-limit rules, stable ranking, and random-expansion evaluation requirements. No implementation or backtest is included.
 

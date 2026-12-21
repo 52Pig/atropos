@@ -147,6 +147,43 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     assert extra["rolling_windows"] == 0
     assert extra["rolling_positive_hit_window_fraction"] is None
     assert extra["fixed"]["net_hits"] is None
+    metadata["factor_diagnostics"] = {
+        "r22_f010_standardized": {
+            "observations": 12345,
+            "ic_days": 2,
+            "rank_ic_days": 2,
+            "ic": 0.0421,
+            "rank_ic": 0.0184,
+            "icir": 0.529,
+            "rank_icir": 0.211,
+        }
+    }
+    metadata["multiple_testing_exploratory"] = {
+        "results": {
+            "random_excess_recall": {
+                "standardized": {
+                    "r22_f010_standardized": {
+                        "p_one_sided": 0.0005,
+                        "holm_adjusted_p": 0.0015,
+                    }
+                }
+            }
+        }
+    }
+    metadata["f005"] = {"status": "not_evaluated", "reason": "total_mv unavailable"}
+    metadata["research_limitations"] = ["PIT timestamp is unverified"]
+    r22_report = render(metadata)
+    assert all(
+        f'id="{section}"' in r22_report
+        for section in ("compare", "extra", "capacity", "years", "returns", "audit")
+    )
+    assert "R-22 因子诊断与多重检验" in r22_report
+    assert "r22_f010_standardized" in r22_report
+    assert "0.0421" in r22_report and "0.0184" in r22_report
+    assert "0.529" in r22_report and "0.211" in r22_report
+    assert "0.00050" in r22_report and "0.00150" in r22_report
+    assert "total_mv unavailable" in r22_report
+    assert "PIT timestamp is unverified" in r22_report
     metadata["run_id"] = "<script>alert(1)</script>"
     assert "&lt;script&gt;" in render(metadata)
     del metadata["summaries"]["baseline_only"]["micro_recall"]
