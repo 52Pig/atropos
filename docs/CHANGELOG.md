@@ -17,6 +17,7 @@
 - Register R-23 for price, volume, amount, turnover and price-volume convergence factors based on six moving-average windows. Preserve both raw and pause-as-missing variants, PIT data requirements, and the article's Rank IC and layered-backtest limitations. No implementation or backtest is included.
 
 - Register R-22 for the six genetic-programming daily cross-sectional factors F005–F010. Preserve their formulas, PIT market-cap and OHLCV requirements, article-methodology limitations, and independent per-factor recall evaluation. No implementation or backtest is included.
+- Add the R-22 v0.1.0 design proposal and a 15-session, label-free PIT coverage sample. Record 97.03% sampled total-market-value coverage, unresolved `next_trading_day_or_later` availability, and absent provider-revision evidence. Keep full audit, parameter freeze, implementation, label access, and backtest pending.
 
 - Register R-21 for retrieving stocks that closed at the daily limit in the same calendar month of the previous year. Define the point-in-time event window, date-aware price-limit rules, stable ranking, and random-expansion evaluation requirements. No implementation or backtest is included.
 
