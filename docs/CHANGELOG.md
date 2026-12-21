@@ -12,6 +12,7 @@
 - Add two stricter R-19 yesterday-state variants at 0.90 and 0.75 of the trailing 20-day median RV, retaining the 1.00 variant as the comparison. Run all variants through the unified B=500 and equal-count random F1 evaluation. The historical 2021–2025 period remains exploratory.
 - Freeze the R-19 0.75 yesterday-state threshold after annual stability review. Record its 2025 concentration, cross-zero full-period hit interval, and 2016–2020 independent validation plus future-pollution audit as prerequisites for any grey rollout or formal admission.
 - Rebuild the 2016–2020 daily PIT market input from complete minute partitions, skipping and recording invalid single-stock OHLC days. Complete the independent R-19 validation with all three baselines. The frozen 0.75 route does not reproduce its in-sample F1 advantage and remains unpublished.
+- Complete the unified R-02, R-03 and R-11 review. Close R-02 and R-03 without further tuning, keep R-11 tail features only as ranking research material, and record simple activity controls as a separate research lead. Preserve all effects and random-expansion comparisons in documentation, then remove per-run outputs.
 
 - Register R-23 for price, volume, amount, turnover and price-volume convergence factors based on six moving-average windows. Preserve both raw and pause-as-missing variants, PIT data requirements, and the article's Rank IC and layered-backtest limitations. No implementation or backtest is included.
 
