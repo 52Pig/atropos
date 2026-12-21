@@ -6,8 +6,8 @@
 |---|---|
 | 需求编号 | R-23，P1 |
 | 设计版本 | 0.2.0 |
-| 状态 | 按评审意见修订；无标签覆盖审计完成，字段边界和停牌数据契约待确认 |
-| 研究阶段 | 未实现候选器，未读取 v2 标签，未回测 |
+| 状态 | 按评审意见修订；只继续核验 PIT 契约，候选开发和完整回测均未获准 |
+| 研究阶段 | 未启动正式候选器开发，未读取 v2 标签，未回测 |
 | 正式基线 | 当前 published 召回路由 |
 
 ## 1. 研究假设
@@ -18,7 +18,7 @@
 
 ## 2. PIT 边界
 
-信号日 T 收盘后生成候选。日线 OHLCV 使用 T 日已结束的行情。PIT 元数据中的 post_close.circ_mv、post_close.total_mv 和 post_close.turnover_pct 当前标注为 daily_feature_availability=next_trading_day_or_later，不能直接作为 T 日可用字段。
+信号日 T 收盘后生成候选。日线 OHLCV 来自 T 日已结束的行情聚合，但 PIT 样本同时标记 `feature_cutoff=after_close` 和 `daily_feature_availability=next_trading_day_or_later`。盘后计算截止点不能证明数据当时已可供召回流程读取，也不能替代字段首次可用时间或供应商修订证据。PIT 元数据中的 `post_close.circ_mv`、`post_close.total_mv` 和 `post_close.turnover_pct` 也标注为 `next_trading_day_or_later`，不能直接作为 T 日可用字段。
 
 各路字段依赖分别审计。总市值不参与任何主公式，不得作为全部路由的共同阻塞项；它仅用于预登记的市值匹配诊断。各路生产字段的真实首次可用时间仍需逐字段由来源契约或快照证据确认，简单滞后一天本身不能证明 PIT 合规。
 
