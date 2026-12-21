@@ -15,6 +15,8 @@
 - Complete the unified R-02, R-03 and R-11 review. Close R-02 and R-03 without further tuning, keep R-11 tail features only as ranking research material, and record simple activity controls as a separate research lead. Preserve all effects and random-expansion comparisons in documentation, then remove per-run outputs.
 
 - Register R-23 for price, volume, amount, turnover and price-volume convergence factors based on six moving-average windows. Preserve both raw and pause-as-missing variants, PIT data requirements, and the article's Rank IC and layered-backtest limitations. No implementation or backtest is included.
+- Revise R-23 to v0.2.0 after review. Add dimensionless coefficient-of-variation scores and a PCF/VCF intersection route, separate route field dependencies, correct PIT signal-date versus mature-evaluation-date wording, and preregister factor-matched controls plus annual and rolling evaluations. No labels or performance backtests are used.
+- Re-run the R-23 label-free formula audit across 5,925 daily-market files. Compare raw and CV score availability, scale correlations, and Top100 overlap for price, volume, and amount. The CV scores reduce same-day level correlation and produce substantially different candidate lists, with no claim about label performance. Turnover and suspension inputs remain unaudited.
 
 - Register R-22 for the six genetic-programming daily cross-sectional factors F005–F010. Preserve their formulas, PIT market-cap and OHLCV requirements, article-methodology limitations, and independent per-factor recall evaluation. No implementation or backtest is included.
 
