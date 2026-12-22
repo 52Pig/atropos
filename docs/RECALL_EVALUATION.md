@@ -1,6 +1,6 @@
 # 召回策略效果考核与评估明细
 
-标准 v1.6，适用范围为 Atropos 多路多头召回。采用评价标签 v2，历史 v1 单列。运行方法见[因子研究流程](RECALL_PIPELINE.md)。
+标准 v1.7，适用范围为 Atropos 多路多头召回。采用评价标签 v2，历史 v1 单列。运行方法见[因子研究流程](RECALL_PIPELINE.md)。
 
 **目标是在每日去重候选总预算 B 内，最大化以次日最高价为基准、到第 5 个交易日收盘复权收益严格大于 3% 且通过进出限制的股票覆盖率。** 比较通道组合看按交易日等权的 Recall@B，有空位时看新增命中与独有候选精度，双方满额时看替换后的净增命中与 ΔRecall@B。
 
@@ -45,7 +45,7 @@ comparison,scope,cluster_id,cluster_start,cluster_end,cluster_signal_days,cluste
 `b500_daily_metrics.csv` 用于各组合在实际去重预算上限下的逐日质量。
 
 ```text
-combination,date,candidates,hits,targets,precision,recall,f1,mean_return_5d
+combination,date,candidates,hits,targets,precision,recall,f1,mean_return_5d,hit_mean_return_5d,hit_return_observations
 ```
 
 `summary.csv` 的固定表头如下。
@@ -67,11 +67,13 @@ standard_version,run_id,evaluation_id,dataset_version,baseline_routes,added_rout
 | 评估对象 | 必报指标 | 要回答的问题 |
 |---|---|---|
 | 单路 | Precision@K、Recall@K、Lift@K、实际候选数 | 同样名额下能找到多少达标股，效率是否高于随机抽样 |
-| 自然扩容（主口径 B≤500） | 去重规模、Precision、Recall、F1、日均新增命中、独有候选 Precision 和 Lift、增量召回率、并集 Precision 和 Recall、未来 5 日平均收益、累计收益、最大回撤、等数量随机扩容的命中/Recall/F1 期望及策略优势、配对区块置信区间 | 在最多 500 只的实际并集下，新增股票是否提高覆盖且保持候选质量，F1 增益是否超过单纯扩容 |
+| 自然扩容（主口径 B≤500） | 去重规模、Precision、Recall、F1、日均新增命中、独有候选 Precision 和 Lift、增量召回率、并集 Precision 和 Recall、未来 5 日平均收益、累计收益、最大回撤、**新增**命中 `recall_target=true` 候选的未来 5 日平均收益及观测数、等数量随机扩容的命中/Recall/F1 期望及策略优势、配对区块置信区间 | 在最多 500 只的实际并集下，新增股票是否提高覆盖且保持候选质量，F1 增益是否超过单纯扩容 |
 | 固定预算 | 两组 Recall@B、ΔRecall@B、新增与挤出命中数、净增命中数、填充率 | 名额受限时，引入该路能否提高覆盖 |
 | 稳定性 | 分年及滚动结果、正增量日占比、最差窗口、有效样本数 | 贡献是否持续，近期是否衰减 |
 
 相同日期、股票池和候选数下，Precision、Recall 和 Lift 由同一命中数决定，不重复加权。单路 Lift 高的通道可能与现有池高度重合，仍需做增量实验。
+
+在保留既有未来五日收益、累计收益、回撤及其定义的基础上，新增 `hit_mean_return_5d`，只对候选中 `recall_target=true` 的命中股票求平均，并同时报告收益观测数。目标命中集合按标签定义均应超过 3%，该新增指标描述命中股票的收益幅度，不替代或重定义已有收益、命中数、Recall 或增量指标。
 
 ## 2. 先固定评估条件
 

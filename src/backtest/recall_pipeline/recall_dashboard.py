@@ -6,7 +6,7 @@ from html import escape
 MACRO = "evaluated_days:评价日 mean_sent:日均送评 mean_candidates:有效候选 mean_hits:命中 mean_precision:Precision% mean_recall:Recall% mean_f1:日均F1% harmonic_of_means:均值调和F1% mean_lift:Lift"
 MICRO = "pool:评价池M targets:达标P candidates:候选N hits:命中H micro_precision:Precision% micro_recall:Recall% micro_f1:F1% micro_lift:Lift"
 QUALITY = "precision_days:精度日 recall_days:召回日 empty_days:空池日 full_days:触顶日 truncated:累计截断 mean_fill:填充率% label_coverage:标签覆盖% mean_pool:日均M mean_targets:日均P"
-RETURN = "mean_return_5d:候选5日% mean_pool_return:评价池5日% mean_excess_return:超额% median_return_5d:日均值中位% micro_return_5d:微平均% cumulative_equal_weight_return:累计诊断% max_drawdown:诊断回撤% return_observations:收益日 return_count:观测数"
+RETURN = "mean_return_5d:候选5日% hit_mean_return_5d:命中目标候选5日% micro_hit_mean_return_5d:命中目标候选微平均5日% hit_return_observations:命中收益观测数 mean_pool_return:评价池5日% mean_excess_return:超额% median_return_5d:日均值中位% micro_return_5d:微平均% cumulative_equal_weight_return:累计诊断% max_drawdown:诊断回撤% return_observations:收益日 return_count:观测数"
 NEW = "added:新增送评 random_sample_count:有效新增 unique_days:有效新增日 overlap:重复 overlap_hits:重复命中 new_hits:新增命中 unique_precision:独有精度% micro_unique_precision:微独有精度% unique_lift:独有Lift delta:ΔRecall~"
 RANDOM = "random_days:评价日 random_expected_hits:期望命中 random_expected_recall_increment:期望增量~ random_excess_hits:命中优势 random_excess_recall:调整后增量~ random_expected_f1:随机扩容F1% random_f1_advantage:F1额外贡献~ rolling_windows:252日窗口 rolling_positive_hit_window_fraction:命中优势正窗口% rolling_positive_recall_window_fraction:Recall优势正窗口% positive:Recall正日 zero:零日 negative:Recall负日 joint_days:共同满额日"
 FIXED = "added:进入 displaced:挤出 new_hits:进入命中 lost_hits:挤出命中 net_hits:净增命中 precision:Precision% recall:Recall% f1:F1% fixed_delta:ΔRecall~"
@@ -30,7 +30,7 @@ def validate(data):
         "schema_version run_id evaluation_id dataset_version period signal_days effective_days cap route_k baseline_routes added_routes merge bootstrap holdings_sha256 recall_manifest_sha256 dataset_manifest_sha256 quality combinations summaries comparisons annual external".split(),
     )
     require(data["quality"], "labels reasons excluded rejects na_reasons".split())
-    if data["schema_version"] != 2 or data["dataset_version"] != "v2" or not data["run_id"]:
+    if data["schema_version"] != 3 or data["dataset_version"] != "v2" or not data["run_id"]:
         raise ValueError("Invalid report identity")
     for field, spec in (
         ("summaries", MACRO + " " + MICRO + " " + QUALITY + " " + RETURN),
@@ -71,6 +71,7 @@ def validate(data):
             ("precision_days", "mean_precision"),
             ("recall_days", "mean_recall"),
             ("return_count", "mean_return_5d"),
+            ("hit_return_count", "hit_mean_return_5d"),
         ):
             if bool(summary[denom]) != (summary[key] is not None):
                 raise ValueError(f"Inconsistent denominator for {name} {key}")

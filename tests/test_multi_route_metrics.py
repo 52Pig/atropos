@@ -123,6 +123,9 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     assert summaries["baseline_plus_r07a"]["mean_recall"] == pytest.approx(0.5)
     assert summaries["baseline_plus_r07a"]["mean_f1"] == pytest.approx(0.4)
     assert summaries["baseline_plus_r07a"]["mean_return_5d"] == pytest.approx(0.2 / 3)
+    assert summaries["baseline_plus_r07a"]["hit_mean_return_5d"] == pytest.approx(0.15)
+    assert summaries["baseline_plus_r07a"]["micro_hit_mean_return_5d"] == pytest.approx(0.15)
+    assert summaries["baseline_plus_r07a"]["hit_return_observations"] == 2
     assert summaries["baseline_plus_r07a"]["max_drawdown"] == 0.0
     assert output_path.with_suffix(".html").is_file()
     report = output_path.with_suffix(".html").read_text(encoding="utf-8")
