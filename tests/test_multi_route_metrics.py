@@ -123,12 +123,19 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     assert summaries["baseline_plus_r07a"]["mean_recall"] == pytest.approx(0.5)
     assert summaries["baseline_plus_r07a"]["mean_f1"] == pytest.approx(0.4)
     assert summaries["baseline_plus_r07a"]["mean_return_5d"] == pytest.approx(0.2 / 3)
+    assert summaries["baseline_plus_r07a"]["hit_mean_return_5d"] == pytest.approx(0.15)
+    assert summaries["baseline_plus_r07a"]["micro_hit_mean_return_5d"] == pytest.approx(0.15)
+    assert summaries["baseline_plus_r07a"]["hit_return_observations"] == 2
     assert summaries["baseline_plus_r07a"]["max_drawdown"] == 0.0
     assert output_path.with_suffix(".html").is_file()
     report = output_path.with_suffix(".html").read_text(encoding="utf-8")
     assert 'lang="zh-CN"' in report
     assert "召回策略回测报告" in report
     assert "未来五日标签存在重叠" in report
+    assert "recall_target=true候选五日" in report
+    assert "recall_target=true收益观测数" in report
+    assert "15.00%" in report
+    assert "2</td>" in report
     assert "viewport" in report
     assert "https://" not in report
     metadata = json.loads(output_path.with_suffix(".json").read_text(encoding="utf-8"))

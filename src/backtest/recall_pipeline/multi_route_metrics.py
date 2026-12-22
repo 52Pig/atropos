@@ -55,7 +55,17 @@ def _max_drawdown(returns):
 def _metrics(rows):
     totals = {
         k: sum(r[k] for r in rows)
-        for k in ("hits", "candidates", "targets", "pool", "sent", "truncated", "return_count")
+        for k in (
+            "hits",
+            "candidates",
+            "targets",
+            "pool",
+            "sent",
+            "truncated",
+            "return_count",
+            "hit_return_count",
+            "hit_return_sum",
+        )
     }
     h, n, p, m = map(totals.get, ("hits", "candidates", "targets", "pool"))
     returns = [r["mean_return_5d"] for r in rows if r["mean_return_5d"] is not None]
@@ -74,6 +84,7 @@ def _metrics(rows):
             "fill",
             "pool_return",
             "excess_return",
+            "hit_mean_return_5d",
         )
     }
     return {
@@ -101,6 +112,11 @@ def _metrics(rows):
         "cumulative_equal_weight_return": prod(1 + x for x in returns) - 1 if returns else None,
         "max_drawdown": _max_drawdown(returns),
         "return_observations": len(returns),
+        "hit_mean_return_5d": average(
+            r["hit_mean_return_5d"] for r in rows if r["hit_mean_return_5d"] is not None
+        ),
+        "micro_hit_mean_return_5d": ratio(totals["hit_return_sum"], totals["hit_return_count"]),
+        "hit_return_observations": totals["hit_return_count"],
     }
 
 
@@ -172,6 +188,8 @@ def _day(day, lists, order, base, valid, targets, pool_return, cap):
     h, n, p, m = len(eligible & targets), len(eligible), len(targets), len(valid)
     returns = [valid[k] for k in sorted(eligible) if valid[k] is not None]
     mean = average(returns)
+    hit_returns = [valid[k] for k in sorted(eligible & targets) if valid[k] is not None]
+    hit_mean = average(hit_returns)
     result = dict(
         date=day,
         sent=len(sent),
@@ -189,6 +207,9 @@ def _day(day, lists, order, base, valid, targets, pool_return, cap):
         return_sum=sum(returns),
         return_count=len(returns),
         mean_return_5d=mean,
+        hit_return_sum=sum(hit_returns),
+        hit_return_count=len(hit_returns),
+        hit_mean_return_5d=hit_mean,
         pool_return=pool_return,
         excess_return=mean - pool_return if mean is not None else None,
     )
@@ -438,7 +459,7 @@ def compute(
         )
     }
     info.update(
-        schema_version=2,
+        schema_version=3,
         evaluator_sha256=_sha256(Path(__file__)),
         input_files_count=len(manifest.get("input_files") or []),
         cap=cap,
