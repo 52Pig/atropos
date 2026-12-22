@@ -1,0 +1,54 @@
+{
+  "manifest_schema_version": "1.0.0",
+  "manifest_type": "design_and_label_free_audit_freeze",
+  "manifest_status": "frozen_before_labels",
+  "created_at": "2026-12-21",
+  "branch": "research/r05-r06-r08-r09-r13-design",
+  "strategies": ["R-05", "R-06", "R-08", "R-09", "R-13"],
+  "candidate_generation_allowed": false,
+  "future_label_read_allowed": false,
+  "performance_backtest_allowed": false,
+  "audit_priority": ["R-08", "R-06", "R-05", "R-09", "R-13"],
+  "baseline_routes": [
+    "momentum_60_skip_1",
+    "intraday_price_elasticity_ols",
+    "r10_trend_band",
+    "r22_v03_f010_percentile",
+    "r22_v03_f008_reverse"
+  ],
+  "candidate_per_route": 100,
+  "natural_expansion_budget": 500,
+  "evaluation_label_version": "recall_target/v2",
+  "research_window": {
+    "start": "2021-01-04",
+    "end": "2025-12-31",
+    "sample_role": "historical_exploration_only_until_prior_label_access_is_audited"
+  },
+  "admission_threshold_proposal": {
+    "mean_unique_valid_hits_per_day_min": 1.0,
+    "merged_precision_drop_max_percentage_points": 0.2,
+    "random_hit_advantage_ci95_lower_min": 0.0,
+    "random_recall_advantage_ci95_lower_min": 0.0,
+    "random_f1_advantage_ci95_lower_min": 0.0,
+    "freeze_status": "frozen_before_labels"
+  },
+  "multiplicity": {
+    "version_count": 14,
+    "primary_endpoint_count": 3,
+    "endpoint_names": ["random_hit_advantage", "random_recall_advantage", "random_f1_advantage"],
+    "tests": 42,
+    "correction": "pooled_Holm",
+    "bootstrap_block_trading_days": 20,
+    "bootstrap_replicates": 2000,
+    "bootstrap_seed": 20261216,
+    "freeze_status": "frozen_before_labels"
+  },
+  "label_free_audit_gates": {
+    "R-08": ["security_status_timeline", "status_effective_time", "2021_2025_daily_coverage", "event_identity_and_revisions"],
+    "R-06": ["announcement_first_seen", "revision_chain", "missing_announcement_dates", "cumulative_to_quarterly_semantics", "field_units"],
+    "R-05": ["industry_membership_asof", "membership_effective_dates", "industry_version_chain", "security_identity_mapping"],
+    "R-09": ["historical_topic_members", "topic_member_first_seen", "leader_event_first_seen", "topic_version_chain"],
+    "R-13": ["complete_topic_universe", "heat_first_seen", "heat_revision_chain", "member_effective_dates"]
+  },
+  "current_decision": "R05_R09_R13_archived_data_unavailable_unassessed; R06_R08_blocked_pending_replayable_PIT_records"
+}
