@@ -148,14 +148,15 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 
 ### 当前准入决定
 
-截至 2026-12-21，正式召回配置纳入 `momentum_60_skip_1`、`intraday_price_elasticity_ols`、`r10_trend_band`、`r22_v03_f010_percentile` 和 `r22_v03_f008_reverse`。R-22 两路依据用户明确批准及 2016–2020 路线级确认报告发布。三路基线加入两路后，日均候选 418.77，Precision 16.326%，Recall 16.598%，F1 14.057%；等量随机命中、Recall、F1 优势区间下限均为正。匹配覆盖率为 85.91%，匹配结论仍属不可判定；字段首次可用时点及供应商修订链未确认。发布状态不替代这些数据契约记录。
+截至 2026-12-22，正式召回配置纳入 `momentum_60_skip_1`、`intraday_price_elasticity_ols`、`r10_trend_band`、`r22_v03_f010_percentile`、`r22_v03_f008_reverse` 和 `r21_other_months_excluding_same_month` v0.4.0（R21-D）。R-22 两路依据用户明确批准及 2016–2020 路线级确认报告发布，R21-D 依据用户明确批准发布。R-22 V7 在三路基线上的确认结果为日均候选 418.77，Precision 16.326%，Recall 16.598%，F1 14.057%；匹配覆盖率为 85.91%，匹配结论不可判定。按 R21-D 修正规则在 2021–2025 的共同样本中，六路合并结果为日均候选 494.75，Precision 16.93%，Recall 13.10%，F1 13.17%。随机命中、Recall、F1 优势区间均高于零。R21-D 已运行前瞻影子快照任务；历史供应商首次可用时间和修订链仍未确认，发布状态与影子快照均不替代历史 PIT 证据。
 
 | 准入状态 | 策略 |
 |---|---|
 | 可上线 | `momentum_60_skip_1`、`intraday_price_elasticity_ols`、`r10_trend_band`、`r22_v03_f010_percentile`、`r22_v03_f008_reverse` |
+| 可上线 | `r21_other_months_excluding_same_month` v0.4.0（R21-D） |
 | 淘汰当前版本 | `reversal_5`、`reversal_20`、`illiquidity_20`、`low_turnover_20`、`value_bp`、`small_size`、`low_volatility_20`、`value_ep_ttm`、`low_beta_60`、`rsi_reversal_14` |
 
-“淘汰当前版本”保留历史文件和结果作为经验，不代表禁止将来提出公式、输入或参数不同的新版本。上线执行仍需遵循正式因子版本与 release 记录契约。
+“淘汰当前版本”保留历史文件和结果作为经验，不代表禁止将来提出公式、输入或参数不同的新版本。上线执行仍需遵循正式因子版本与 release 记录契约。R21-D 的策略状态已按用户决定改为 published；其历史供应商修订链限制继续单独记录，正式发布配置不等于历史 PIT 证据已补齐。
 
 ### R-18 OLS 发布证据
 
@@ -246,10 +247,20 @@ The complete R-19 family is closed after 2016-2020 independent validation. No ro
 
 ### R-21/R-22/R-23 review update
 
-R-21 is retained at P2 for additional seasonality and event-coverage validation. The 2021–2025 B=500 study showed positive random-expansion increments, but `other_months` was not evaluated and minute-derived event coverage/rule exceptions remain unresolved.
+This review note predates the completed R-21 work. R21-D v0.4.0 is now published, and `other_months` has been evaluated in the 2021–2025 corrected-rule replay and the 2016–2020 independent-period replay. The route's current status and remaining historical supplier-revision limitation are recorded in the R-21 sections below.
 
 At the time of this review, F010 percentile and F008 reverse were research priorities and no route was admitted. This status was later superseded by the route-level confirmation and explicit release decision recorded in the current admission section above.
 
 R-23's moving-average convergence recall direction is stopped after all nine computable routes failed to beat equal-count random hit expansion. Its factor calculations remain archived as possible future ranker material.
 
 The R-22 v0.3.0 design pre-registered strict-original, ablation, combination, PIT/matching audit, route-level confirmation, and pooled Holm requirements. The later confirmation and user release decision are documented in the current R-22 section above.
+
+
+## R-21 独立验证流水线复验
+
+2026-12-22 使用修正的日期化限价规则、T 日 PIT ST 排除及上市初期过滤，重建 R21-D 候选并以五路正式基线完成 2016—2020 v2 评估，共 1,218 个成熟信号日。基线日均候选 408.50、Precision 16.38%、Recall 16.35%、F1 13.98%；加入 R21-D 后为 483.51、16.43%、19.08%、15.07%。recall_target=true 候选五日收益日均分别为基线 8.02%（81,528 个观测）和加入 R21-D 后 7.93%（96,760 个观测），命中集合微平均分别为 8.29% 和 8.15%。随机命中优势 +1.778 只/日，95% 区间 [+1.123, +2.482]；随机 Recall 优势 +0.452 pp，区间 [+0.259, +0.670]；随机 F1 优势 +0.272 pp，区间 [+0.125, +0.432]。HTML 报告位于 `output/recall_pipeline/r21_revalidation_2016_2020_v2/pipeline_replay_v2/multi_route.html`。R21-D 效果通过独立区间验证，并已按用户决定将 v0.4.0 设为 published。运行要求由上游接收器提供实际接收时间并保存当日输入快照。2026-12-22 已完成首个单日影子候选生成，R21-D 生成 100 只候选。工作日计划任务已验证成功，快照记录本地文件可用时间、采集成功日志、捕获时间及输入哈希，未读标签或绩效。该证据用于前瞻生产数据路径，不证明历史供应商 first-seen。
+
+
+## R-21 2021—2025 修正规则历史复验
+
+按 v0.4.0 日期化规则、T 日 PIT ST 过滤和同一未复权价格基准重建 R21-D 候选，并与五路基线和 v2 标签对齐，共 1,207 个共同成熟评价日（2021-01-04 至 2025-12-24）。基线为 Precision 17.07%、Recall 11.25%、F1 12.16%；加入 R21-D 后为 16.93%、13.10%、13.17%。随机命中优势 +1.284 只/日，95% CI [+0.754, +1.922]；随机 Recall 优势 +0.244 pp，CI [+0.151, +0.353]；随机 F1 优势 +0.145 pp，CI [+0.058, +0.249]。recall_target=true 候选五日收益为 9.754%（85,435 个观测）和 9.538%（101,100 个观测）。固定 B=500 替换不可判定，合并后有 7,507 个日级候选被截断。完整报告在 output/recall_pipeline/r21_revalidation_2021_2025_v04/full_pipeline_replay_v3/multi_route.html。本节是修正规则下的历史复验，单独的 2026-12-22 影子记录不参与上述结果。

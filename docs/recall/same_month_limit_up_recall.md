@@ -1,6 +1,6 @@
-# R-21 去年同月涨停股票回捞详细设计 v0.2.0
+# R-21 去年同月涨停股票回捞详细设计 v0.4.0
 
-**状态：** 分钟数据派生方案已确认，已完成五路基线 v2 复核。R21-D 进入独立区间验证，R21-C/D 不同时纳入，暂不正式上线。
+**状态：** R21-D v0.4.0 已按用户决定设置为 published，并加入正式召回示例配置。Stage 1 适配器读取经过 SHA-256 校验的当日候选文件，依赖工作日影子候选任务先运行。2026-12-22 快照证明当天采集文件在候选生成前已落盘；历史供应商修订链仍未确认。
 
 **研究问题：** 股票在上一自然年同一月份出现封板涨停后，当前年份同月是否存在重复关注效应。该假设只研究月份重复性，不把历史涨停解释为当前月必然上涨，也不等同于新闻、题材或资金流信号。
 
@@ -8,9 +8,9 @@
 
 信号日为 T，当前年份为 Y、月份为 M。候选资格只读取 `(Y-1, M, 1)` 至 `(Y-1, M, 月末)` 的完整历史事件集合。当前年份同月 T 之前发生的涨停不进入本路由。信号在 T 收盘后形成，最早 T+1 执行。
 
-主事件 `closed_limit_up` 由分钟行情合成。日线前收取上一交易日未复权有效收盘价，板块取项目证券基础资料中的静态板块分类，比例规则固定为主板 10%、科创板 20%、创业板 20%、北交所 30%。首个上市交易日排除，不作为历史涨停事件；复牌首日按所属板块的正常比例计算。ST 的 5% 涨停不作为 trigger，本设计不依赖逐日 ST 状态表，也不按 ST 比例计算。派生价格采用人民币分为最小单位、decimal half-up 舍入。
+主事件 `closed_limit_up` 由分钟行情合成。日线前收取上一交易日未复权有效收盘价，板块由证券代码识别，比例调用项目 `execution.market_rules.price_limit_ratio`，按日期适用规则。科创板 20%；创业板 2020-08-24 前 10%、之后 20%；北交所 2021-11-15 前 10%、之后 30%；主板 10%。T 日 PIT ST 状态为真时整日排除为 trigger，不计算 ST 专属比例。上市后前五个交易日排除以覆盖 IPO 特殊涨跌幅阶段；复牌首日按当日板块比例。派生价格采用人民币分为最小单位、decimal half-up 舍入。
 
-这里的 PIT 含义是：T 日收盘后生成信号，只使用截至 T 收盘已完成的 T 日分钟记录、上一交易日收盘、静态板块映射和上市日期。规则版本 `board_ratio_v1` 在运行前冻结，不从未来标签、当前涨停表或未来证券状态回填。分钟数据即使带有较晚的供应商修订时间，也不会因此变成未来信号字段；其研究数据集快照必须通过 manifest 指纹固定，以便审计和重放。板块映射是静态输入，记录来源快照指纹，不要求逐日 first-seen 链。板块或前收缺失时，该证券日为不可判定，不记作未涨停。
+这里的 PIT 含义是：T 日收盘后生成信号，只使用截至 T 收盘已完成的 T 日分钟记录、上一交易日收盘、T 日前的证券身份/上市日期和 T 日 PIT ST 状态。规则版本 `board_ratio_v2` 在运行前冻结，不从未来标签或未来状态回填。分钟与状态转换输入的文件快照用 SHA-256 指纹固定。历史数据 manifest 明确记录供应商修订历史尚未验证，因而可复现数据集快照不等于供应商首次可用时间证明。板块按证券代码分类，不依赖历史行业成员表。板块规则、上市日期、ST 状态或前收缺失时，该证券日为不可判定，不记作未涨停。
 
 最高价触及但收盘未封住只记录为独立诊断 `touched_limit_up`，不得混入主事件。无法取得上一交易日收盘或板块规则时记 `unknown_limit_rule`，不当作未涨停。若分钟数据只包含部分交易时段，不能据此断言当日未封板，须标记 `incomplete_minute_day`。
 
@@ -49,7 +49,7 @@ R21-C/D 只作为预登记对照，不根据标签选择是否纳入主报告。
 - 静态板块分类和上市日期从项目现有证券基础资料读取并固定快照指纹；规则比例由 `board_ratio_v1` 明确给定，不依赖官方逐日限价历史表。
 - 本次已经解除“缺官方限价表”的设计阻塞。2021–2025 分钟分区覆盖、上一交易日收盘、板块映射、上市日期和分钟日完整性仍需无标签覆盖审计，审计前不声称数据覆盖已通过。
 
-R-21 当前状态为 `five_route_review_complete_pending_independent_validation`。分钟派生输入已通过覆盖检查，候选已冻结，并在候选冻结后使用 v2 标签完成五路基线评估。R21-D 是当前首选独立验证版本。旧评价表只有在事件输入、规则和源快照可重放后才可作为可复现证据。
+R-21 当前状态为 `published_forward_shadow_running_historical_revision_chain_unverified`。R21-D v0.4.0 已按用户决定发布，Stage 1 适配器依赖工作日影子任务生成的当日候选并验证其哈希。历史供应商首次可用时间及修订链尚未确认，详见第 9 至 11 节。
 
 ## 5. 解除阻塞条件
 
@@ -65,10 +65,11 @@ R-21 当前状态为 `five_route_review_complete_pending_independent_validation`
 |---|---|---|
 | `daily_ohlcv` | `trade_date`, `security_id`, `code`, `pre_close`, `close`, `high`, `volume`, `amount`, `adjustment_weight` | 价格和成交字段在该交易日可用，代码保留六位前导零 |
 | `minute_ohlcv` | `trade_date`, `security_id`, `code`, `minute_timestamp`, `open`, `high`, `low`, `close`, `volume`, `amount` | 只用当日已完成分钟；覆盖是否足以判断收盘封板须单独审计 |
-| `security_reference` | `security_id`, `code`, `board`, `listed_at`, `delisted_at` | 静态板块映射和上市日期来自冻结的项目快照；上市/退市资格按日期判断 |
+| `security_reference` | `security_id`, `code`, `listed_at`, `delisted_at` | 上市/退市日期来自冻结的证券基础资料快照；板块按代码和交易日规则版本推导 |
+| `security_status_daily` | `trade_date`, `security_id`, `is_st` | T 日 PIT 风险状态；为真时排除 trigger，不计算 ST 专属涨跌幅 |
 | `trading_calendar` | `trade_date`, `is_open` | 月份窗口按自然月边界，事件日只取开市日 |
 
-每日 `pre_close` 从上一交易日有效未复权收盘派生。涨停规则常量由 `board_ratio_v1` 提供，不读取 `stk_limit`，也不需要 `limit_rule_daily` 或 `first_seen_at`。
+每日 `pre_close` 从上一交易日有效未复权收盘派生。日期规则由 `board_ratio_v2` 调用 `execution.market_rules.price_limit_ratio`。不读取 `stk_limit`，也不需要逐日限价表或 first-seen 限价字段。
 
 ### 6.2 事件判定
 
@@ -82,7 +83,7 @@ limit_up_price(i,d) = Decimal(pre_close(i,d) * (1 + r(board))).quantize(0.01, RO
 closed_limit_up(i,d) = close(i,d) >= limit_up_price(i,d)
 ```
 
-`close` 和 `high` 均由 T 日有效分钟记录重建，与 `pre_close` 使用同一未复权价格基准。若 `high >= limit_up_price` 且 `close < limit_up_price`，记录 `touched_limit_up=true`，但 `closed_limit_up=false`。ST 股票按普通所属板块比例计算，ST 的 5% 涨停价达不到派生的普通板块涨停价，因此不生成 trigger。首个上市交易日强制排除；复牌首日按普通板块比例。若上市日期、板块、前收或分钟日覆盖不足，事件状态为 `unknown`，不得当作未涨停。
+`close` 和 `high` 均由 T 日有效分钟记录重建，与 `pre_close` 使用同一未复权价格基准。若 `high >= limit_up_price` 且 `close < limit_up_price`，记录 `touched_limit_up=true`，但 `closed_limit_up=false`。T 日 PIT ST 状态为真时事件排除。上市后前五个交易日排除；复牌首日按当日板块比例。若上市日期、ST 状态、板块规则、前收或分钟日覆盖不足，事件状态为 `unknown`，不得当作未涨停。
 
 事件表固定字段如下：
 
@@ -90,7 +91,7 @@ closed_limit_up(i,d) = close(i,d) >= limit_up_price(i,d)
 trade_date,security_id,code,closed_limit_up,touched_limit_up,event_status,board,limit_up_ratio,limit_up_price,pre_close,close,high,source_type,rule_version,minute_source_fingerprint,board_source_fingerprint,reason_code
 ```
 
-`source_type` 固定为 `minute_derived_board_rule`，`rule_version` 固定为 `board_ratio_v1`。所有价格为人民币元，前收及分钟 OHLC 均为未复权口径。
+`source_type` 固定为 `minute_derived_board_rule`，`rule_version` 固定为 `board_ratio_v2`。所有价格为人民币元，前收及分钟 OHLC 均为未复权口径。
 
 ### 6.3 信号日算法
 
@@ -124,7 +125,7 @@ signal_date,security_id,code,route,score,rank,side,source_event_count,source_las
 
 ### 6.5 Manifest 和拒绝原因
 
-每次生成必须写入 `manifest.json`，至少包含：设计版本、route 版本、基线路线、K、B、交易日区间、交易日历指纹、分钟行情快照指纹、证券基础资料快照指纹、规则版本及板块比例映射、价格基准、tick 舍入方式、代码 commit、有效日数、空池日数和拒绝计数。规则版本是代码/配置版本，不是供应商逐日涨停数据的 first-seen 版本。
+每次生成必须写入 `manifest.json`，至少包含：设计版本、route 版本、基线路线、K、B、交易日区间、交易日历指纹、分钟行情快照指纹、证券上市资料快照指纹、ST 状态文件指纹、规则版本及其生效日期、价格基准、tick 舍入方式、代码 commit、有效日数、空池日数和拒绝计数。规则版本是代码/配置版本，不是供应商逐日涨停数据的 first-seen 版本。
 
 拒绝原因固定枚举：
 
@@ -197,16 +198,85 @@ R21-D 平均每日新增约 86 只候选，新增候选精度约 16.18%。相对
 
 R21-C 与 R21-D 不得同时加入。两路同时加入时随机 F1 优势为负且区间跨零，不能作为组合发布方案。R21-D 的候选五日平均收益约为 `-3.01%`，低于评价池约 `-1.72%`。252 日滚动窗口中，R21-D 的最差随机 F1 优势约为 `-0.035 pp`。因此 R21-D 只进入独立样本外验证，不直接进入生产召回池。五路基线使用的 2021–2025 区间已经参与策略筛选，不能称为独立样本外证据。
 
-## 9. 2016–2020 独立区间验证
+## 9. 2016—2020 独立区间完整流水线复验
 
-独立区间使用同一 PIT 分钟转换契约生成 2015–2020 日线输入，信号区间为 2016-01-04 至 2020-12-31，共 1,218 个信号日。五路基线为动量、R-18 OLS、R-10、R-22 F010 百分位版和 R-22 F008 反向版，新增通路为 R21-D。v2 标签在候选冻结后读取。
+2026-12-22 按修正后的候选生成器重建 R21-D，并在同一轮评估中使用正式五路基线：`momentum_60_skip_1`、`intraday_price_elasticity_ols`、`r10_trend_band`、`r22_v03_f010_percentile`、`r22_v03_f008_reverse`。候选生成先于 v2 标签读取，完整流水线覆盖 2016-01-04 至 2020-12-31 的 1,218 个成熟信号日。新生成的 Stage 1 manifest 在候选文件落盘时一并记录输入、规则、上市日期、ST 状态和输出指纹。
 
-R21-D 日均新增 83.72 只，新增命中 13.06 只，独有候选精度 16.28%。相对等数量随机扩容，命中优势为 `+1.397` 只/日，95% 区间 `[+0.727, +2.091]`；随机 Recall 优势为 `+0.415 pp`，区间 `[+0.236, +0.606]`。命中优势为正的交易日比例为 54.7%，Recall 优势为正的交易日比例为 54.7%。候选五日平均收益为约 `-2.07%`，评价池约 `-1.70%`，超额收益约 `-0.36 pp`，仍不能把召回增量解释为盈利能力。
+本次修正包括调用日期化涨跌幅规则，创业板 2020-08-24 前使用 10%、之后使用 20%，北交所 2021-11-15 前使用 10%、之后使用 30%；上市后前五个交易日不产生事件；按 T 日 PIT 名称/状态排除 ST 事件，不计算 ST 专属限价。分钟行情、前收和规则使用一致未复权价格基准。
 
-独立验证文件：
+| 五路组合 | 日均候选 | Precision | Recall | F1 | 全候选五日平均收益 | recall_target=true 候选五日平均收益 | 命中收益观测数 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 五路基线 | 408.50 | 16.38% | 16.35% | 13.98% | -2.684% | 8.02% | 81,528 |
+| 五路基线 + R21-D | 483.51 | 16.43% | 19.08% | 15.07% | -2.573% | 7.93% | 96,760 |
 
-- `D:/tool/pycharm_workspace/atropos/output/recall_pipeline/r21_independent_validation_2016_2020/evaluations/978954e4b1d56387/report.html`
-- `D:/tool/pycharm_workspace/atropos/output/recall_pipeline/r21_independent_validation_2016_2020/evaluations/978954e4b1d56387/summary.json`
-- `D:/tool/pycharm_workspace/atropos/output/recall_pipeline/r21_independent_validation_2016_2020/runs/r21d_2016_2020/evaluations/c0e23394be3138a7/report.html`
+上表中的命中目标候选五日平均收益按交易日等权平均，五路基线为 8.02%（81,528 个有效命中收益观测），加入 R21-D 后为 7.93%（96,760 个观测）。对应的全命中集合微平均分别为 8.29% 和 8.15%。新增字段只描述 recall_target=true 候选的收益幅度，不替代既有全候选五日收益。
 
-运行限制：标准 Stage 1 收尾在 2019-11-28 至 2019-12-04 触发目标会话校验错误，因此候选文件完成后按输入指纹补写了冻结 manifest。该五路独立复核使用 1,218 个信号日，需在生产数据契约确认后再做一次完整流水线复验。这个限制不改变 R21-D 的独立区间结果，但当前不构成正式上线批准。
+R21-D 日均增加约 82.64 个独有候选和 13.71 个目标命中。等量随机扩容命中优势为 `+1.778` 只/日，95% 区间 `[+1.123, +2.482]`；随机 Recall 优势为 `+0.452 pp`，95% 区间 `[+0.259, +0.670]`；随机 F1 优势为 `+0.272 pp`，95% 区间 `[+0.125, +0.432]`。候选五日平均收益仍低于评价池约 0.87 pp，收益字段仅作重叠标签诊断。
+
+B=500 固定预算替换结果记为不可判定，因为五路基线未填满 500 只。自然扩容后 699 个交易日超过 500 只并发生截断，因此不将未填满的基线伪装成满额固定预算对照。自然扩容结果显示日均候选从 408.50 增至 483.51，Precision 提升约 0.044 pp、Recall 提升约 2.730 pp、F1 提升约 1.091 pp。
+
+本次复验产物位于 `output/recall_pipeline/r21_revalidation_2016_2020_v2/pipeline_replay_v2/`：
+
+- 统一 HTML 报告：`multi_route.html`
+- 统一机器可读结果：`multi_route.json`
+- 等量随机及固定预算报告：`incremental/6de9c9442e413f8c/report.html`
+- 逐日随机对照：`incremental/6de9c9442e413f8c/natural_increment_daily.csv`
+- 重建候选及完整 Stage 1 manifest：`candidate_generation/recall/manifest.json`
+
+完整流水线复验已解决此前漏掉目标交易日和候选后补 manifest 的问题。统一 HTML 报告的收益诊断表明确展示 recall_target=true 候选五日平均收益及有效观测数。R21-D v0.4.0 已按用户决定设为 published。历史分钟与状态数据快照有哈希和可重放路径，但现有资料没有供应商首次可用时间及历史修订链证明，因此历史回测不能证明生产当时可得性。前瞻影子任务已记录本地数据采集与快照证据，需继续按日积累。
+
+前瞻影子观察使用原始 PIT 分钟输入模式，要求 `--start` 与 `--end` 为同一信号日，并传入 `--shadow-snapshot-root`、`--input-available-at` 和 `--availability-evidence`。若分钟分区在历史根目录外，可通过 `--current-partition` 显式加入。候选生成前将不可覆盖地复制当日原始分钟分区、PIT 状态表、交易日历和上市参考文件，校验复制前后 SHA-256 一致，并写入可用时间证据、快照捕获时间、路径、大小和哈希。候选生成从该快照中的当日分区及依赖文件读取，并把快照 manifest 纳入 Stage 1 manifest。可用时间证据来源必须准确标注，不能把本地文件修改时间称为供应商首次可用时间。历史数据修订链仍未确认，前瞻观察不会补成历史 PIT 证明。
+
+#### 2026-12-22 首次前瞻影子观察
+
+当天 TDX 分钟任务日志记录 5,582 只股票分钟数据已下载并写入。输入文件修改时间记录为 2026-12-22 19:40:02（UTC+8），快照捕获时间为 20:58:04，候选生成时间为 21:00:53。manifest 将可用时间证据标为 `local_file_mtime`，没有标作供应商接收时间。不可变快照包含 454 个输入文件，含当日分钟分区、PIT 名称状态、交易日历及 451 个上市参考文件，各文件均保存 SHA-256。
+
+R21-D 当日生成 100 只候选，其他月份对照 100 只，同月频次与同月出现版本各 100 只。未读取未来标签，也未计算当日绩效或判定策略有效性。Windows 计划任务 Atropos R21 Forward Shadow 已登记为每个工作日 22:15（Asia/Shanghai）执行，最长 4 小时，忽略重叠实例，任务状态为 Ready。本次是单日候选前瞻观察记录，后续交易日继续按同一契约追加独立快照。
+
+- Stage 1 manifest：`output/recall_pipeline/r21_shadow/continuous/runs/20261222_141503Z/recall/manifest.json`
+- 原始输入快照：`output/recall_pipeline/r21_shadow/continuous/snapshots/20261222_141503Z/2026-12-22/`
+- R21-D 当日候选：`output/recall_pipeline/r21_shadow/continuous/runs/20261222_141503Z/recall/holdings/r21_other_months_excluding_same_month/20261222.csv`
+
+手动复跑命令：
+
+```powershell
+.\.venv\Scripts\python.exe -m backtest.recall_pipeline.r21_shadow `
+  --input-root D:\tool\dataset\source_data\quant_data\point-in-time `
+  --current-partition-root D:\tool\dataset\quant_data `
+  --references-root D:\tool\dataset\source_data\tushare\minute_history_dependencies `
+  --source-status output\recall_pipeline\pit_momentum_2021_2025\point_in_time_status.csv `
+  --calendar D:\tool\dataset\index_data\tdx\index_daily\000300_SH.jsonl.gz `
+  --output-root output\recall_pipeline\r21_shadow\continuous
+```
+
+
+## 11. 发布配置与运行顺序
+
+正式配置条目为 `r21_other_months_excluding_same_month`，版本 `0.4.0`，状态 `published`。Stage 1 使用 `recall_r21_same_month_limit_up` 适配器从 `candidate_runs_roots` 查找当日完整候选 manifest，校验 R21-D CSV 的 SHA-256 后返回分数。找不到当日完整候选或指纹不一致时会报错，避免把缺输入日静默写成空候选。
+
+示例及本地配置包含两个候选来源：2021—2025 全期修正规则候选 `output/recall_pipeline/r21_revalidation_2021_2025_v04/candidate_generation` 与前瞻影子 run 根 `output/recall_pipeline/r21_shadow/continuous/runs`。工作日 Windows 计划任务 `Atropos R21 Forward Shadow` 在 22:15（Asia/Shanghai）运行 R-21 候选生成，快照保存于 `output/recall_pipeline/r21_shadow/continuous/snapshots/`，Stage 1 适配器读取 `output/recall_pipeline/r21_shadow/continuous/runs/`。计划任务用 easy_tdx Python 环境运行 Atropos 包，单实例，最长 4 小时。未开市日由沪深300交易日历识别并跳过。Stage 1 正式配置需在影子候选生成完成后启动。
+
+配置发布是用户批准的召回准入状态。现有历史数据的供应商首次可用时间和修订链仍无证据，不能用当前保存的影子快照回溯证明早年数据当时可得。每个前瞻日的输入快照、采集日志、文件修改时间和哈希独立保存。
+
+## 10. 2021—2025 修正规则历史复验
+
+2026-12-22 使用 R-21 v0.4.0 修正规则重建 2021—2025 候选，并与五路正式基线及 v2 标签重新对齐。该分析是历史复验，不是前瞻影子观察。五路基线和 R21-D 在 1,207 个共同成熟信号日上评估，日期范围为 2021-01-04 至 2025-12-24。较 2025-12-31 更晚日期未进入共同样本，因为 R-22 确认期候选没有对应文件。
+
+| 组合 | 日均候选 | Precision | Recall | 日均 F1 | 全候选五日平均收益 | recall_target=true 候选五日平均收益 | 命中收益观测数 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 五路基线 | 414.45 | 17.07% | 11.25% | 12.16% | -3.253% | 9.754% | 85,435 |
+| 五路基线 + R21-D | 494.75 | 16.93% | 13.10% | 13.17% | -2.999% | 9.538% | 101,100 |
+
+R21-D 平均每天产生 86.64 个有效独有候选和约 13.85 个新增命中。相对等量随机扩容，命中优势为 +1.284 只/日，95% 区间 [+0.754, +1.922]；Recall 优势为 +0.244 pp，95% 区间 [+0.151, +0.353]；F1 额外贡献为 +0.145 pp，95% 区间 [+0.058, +0.249]。三项区间均为正。956 个 252 日滚动窗口的随机命中和 Recall 优势均为正。
+
+自然扩容组合的 Recall 从 11.25% 升至 13.10%，F1 从 12.16% 升至 13.17%，Precision 下降约 0.14 pp。组合五日收益诊断从 -3.253% 改善至 -2.999%，仍低于评价池，不能视为账户收益。命中目标候选五日收益从 9.754% 变为 9.538%，对应有效观测数分别为 85,435 和 101,100。新增收益指标只描述 recall_target=true 股票的幅度，不替代召回命中和覆盖率。
+
+五路基线仍未填满 500 只，B=500 固定预算替换不可判定。加入 R21-D 后有 7,507 个日级候选超出 500 上限并被截断。历史增量为正，但生产上线判断仍需基于数据来源契约和持续前瞻观察，不能把本次历史复验当作生产数据首次可用时间证明。
+
+复验产物位于 output/recall_pipeline/r21_revalidation_2021_2025_v04/full_pipeline_replay_v3/：
+
+- 统一 HTML 报告：multi_route.html
+- 统一 JSON：multi_route.json
+- 等量随机和固定预算报告：incremental_aligned/01b0937682a6a851/report.html
+- 新规则候选 manifest：candidate_generation/recall/manifest.json
+- 五路对齐 Stage 1 manifest：run/recall/manifest.json

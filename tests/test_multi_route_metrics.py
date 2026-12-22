@@ -132,6 +132,10 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     assert 'lang="zh-CN"' in report
     assert "召回策略回测报告" in report
     assert "未来五日标签存在重叠" in report
+    assert "recall_target=true候选五日" in report
+    assert "recall_target=true收益观测数" in report
+    assert "15.00%" in report
+    assert "2</td>" in report
     assert "viewport" in report
     assert "https://" not in report
     metadata = json.loads(output_path.with_suffix(".json").read_text(encoding="utf-8"))

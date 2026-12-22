@@ -101,6 +101,23 @@
         }
       },
       {
+        "script": "recall_r21_same_month_limit_up",
+        "name": "r21_other_months_excluding_same_month",
+        "status": "published",
+        "version": "0.4.0",
+        "release": {
+          "released_at": "2026-12-22",
+          "approved_by": "用户明确批准",
+          "evidence": "R-21 v0.4.0, corrected 2021–2025 historical re-evaluation and 2016–2020 independent validation; forward-shadow snapshots are recorded under output/recall_pipeline/r21_shadow/continuous"
+        },
+        "params": {
+          "candidate_runs_roots": [
+            "D:/tool/pycharm_workspace/atropos/output/recall_pipeline/r21_revalidation_2021_2025_v04/candidate_generation",
+            "D:/tool/pycharm_workspace/atropos/output/recall_pipeline/r21_shadow/continuous/runs"
+          ]
+        }
+      },
+      {
         "script": "recall_reversal",
         "name": "reversal_5",
         "status": "exploratory",
