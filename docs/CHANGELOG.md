@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Prepare R-05/R-06/R-08/R-09/R-13 for detailed-design review. Freeze the five-route baseline, B=500 evaluation gates, admission thresholds, and pooled Holm scope in `docs/recall/r05_r06_r08_r09_r13_design_manifest.json`. Keep all five routes label-free and implementation-blocked. The next approved phase is label-free PIT auditing, prioritized R-08 then R-06, after review sign-off.
+- Start the manifest-driven label-free audit for R-08 and R-06. Record current data-blocking evidence in `docs/recall/R05_R06_R08_R09_R13_LABEL_FREE_AUDIT.md`; do not generate candidates, read future labels, or run performance evaluation.
+- Complete the initial label-free directory audit for R-05, R-09, and R-13. Keep all three blocked because industry/topic members, first-seen times, complete universes, and revision chains cannot be replayed from the available files. Do not generate candidates or read labels.
+- Close R-05, R-09, and R-13 as data-unavailable archives without evaluating strategy effect. Keep R-06 and R-08 blocked pending replayable financial-version and status tables. Stop these five demand-pool routes and move to requirements with complete PIT data.
+- Add v0.1.0 review designs for R-05, R-06, R-08, R-09, and R-13. Record their input-version and PIT gates, candidate definitions, controls, and shared B=500 evaluation plan. No candidates or labels were generated; prior R-05/R-06/R-08/R-09/R-13 run evidence was not present in the current checkout and output tree.
 - Published R-22 F010 percentile and F008 reverse as separate v1.0.0 recall routes by explicit user decision. Added daily-bar adapters, deterministic formula/window tests, release records, and the 2016–2020 confirmation evidence. Preserve the 85.91% matched coverage limitation and unresolved production field timing/provider revision evidence.
 
 ## Unreleased

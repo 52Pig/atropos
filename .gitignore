@@ -41,6 +41,7 @@ data/
 *.tfrecord
 *.tfrecords
 *.json
+!docs/recall/r05_r06_r08_r09_r13_design_manifest.json
 !/config/
 !/config/*.json
 config/*.local.json

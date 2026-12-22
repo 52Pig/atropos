@@ -59,6 +59,11 @@
 | 放量承接 `sell_pressure_absorption` | [详细设计 v0.4](sell_pressure_absorption.md) | 研究结题；撤回 G11 保留建议，全系列暂停 |
 | 日内波动率效应基础验证 R-17 | [设计、计算与评估结果](intraday_volatility_effect.md) | 历史探索完成，五路不准入上线；早盘下跌与 G0 作为同类候选 |
 | 波动率扩张 R-19 | [设计与评价及 v0.3.0 评价](volatility_expansion.md) | `0.75` 昨日状态门槛冻结为优先灰度验证候选；等待独立样本外验证；其余 R-19 路由未发布 |
+| R-05 板块资金扩散 | [详细设计 v0.1.0](r05_industry_diffusion.md) | 结题归档；缺少行业成员加入/退出日、版本链和 first-seen，未评价效果 |
+| R-06 业绩预期修复 | [详细设计 v0.1.0](r06_fundamental_recovery.md) | 数据阻塞；公告首次可见时间、修订链和累计字段拆分未闭合，未评价效果 |
+| R-08 摘帽后重估 | [详细设计 v0.1.0](r08_post_st_revaluation.md) | 数据阻塞；ST 状态时间线、生效时间和重新戴帽记录缺失，未评价效果 |
+| R-09 龙头同题材股票扩散 | [详细设计 v0.1.0](r09_leader_theme_diffusion.md) | 结题归档；历史题材成员、触发事件和版本链缺失，未评价效果 |
+| R-13 题材热度轮动 | [详细设计 v0.1.0](r13_theme_heat_rotation.md) | 结题归档；完整题材宇宙、热度版本链和成员有效期缺失，未评价效果 |
 | 市场恐慌错杀 R-07 | [设计、审计与评价 v0.2.1](market_panic_resilience.md) | 研究结题、全系列不上线；A 精度稀释，C 精度提高但没有有效多路增益 |
 | 遗传规划日频横截面因子 R-22 | [设计与评价](gp_daily_factors.md)、[v0.3.0 确认与发布记录](gp_daily_factors_v0.3_design.md) | F010 百分位版和 F008 反向版已分别发布；匹配覆盖及生产字段 PIT 契约保留为跟踪事项 |
 
