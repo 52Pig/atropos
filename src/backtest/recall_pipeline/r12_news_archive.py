@@ -11,15 +11,16 @@ import csv
 import gzip
 import hashlib
 import json
-import re
-from datetime import datetime, time
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
 
 
 def _open_jsonl(path: Path):
-    return gzip.open(path, "rt", encoding="utf-8") if path.suffix == ".gz" else path.open(
-        "r", encoding="utf-8"
+    return (
+        gzip.open(path, "rt", encoding="utf-8")
+        if path.suffix == ".gz"
+        else path.open("r", encoding="utf-8")
     )
 
 
@@ -47,7 +48,9 @@ def _content_fingerprint(record: dict[str, Any]) -> str:
         "title": record.get("title") or raw.get("title"),
         "content": record.get("content") or raw.get("content"),
     }
-    return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()
+    ).hexdigest()
 
 
 def iter_news(root: str | Path, start: str, end: str) -> Iterable[dict[str, Any]]:
@@ -63,7 +66,11 @@ def iter_news(root: str | Path, start: str, end: str) -> Iterable[dict[str, Any]
                     try:
                         record = json.loads(line)
                     except json.JSONDecodeError:
-                        yield {"rejection_reason": "invalid_json", "source_file": str(path), "line": line_number}
+                        yield {
+                            "rejection_reason": "invalid_json",
+                            "source_file": str(path),
+                            "line": line_number,
+                        }
                         continue
                     published = _parse_published(record.get("published_at"))
                     if published is None or not (start_day <= published.date() <= end_day):
@@ -87,7 +94,9 @@ def _load_name_map(reference_root: Path, day: str) -> dict[str, set[str]]:
 
 
 def _link_symbols(
-    record: dict[str, Any], reference_root: Path | None, name_cache: dict[str, dict[str, set[str]]] | None = None
+    record: dict[str, Any],
+    reference_root: Path | None,
+    name_cache: dict[str, dict[str, set[str]]] | None = None,
 ) -> tuple[list[str], str]:
     direct = record.get("related_symbols")
     if isinstance(direct, list) and direct:
@@ -98,7 +107,9 @@ def _link_symbols(
     day = str(record.get("published_at", ""))[:10]
     if name_cache is not None and day not in name_cache:
         name_cache[day] = _load_name_map(reference_root, day)
-    name_map = name_cache.get(day, {}) if name_cache is not None else _load_name_map(reference_root, day)
+    name_map = (
+        name_cache.get(day, {}) if name_cache is not None else _load_name_map(reference_root, day)
+    )
     hits: set[str] = set()
     matched_names = []
     for name, symbols in name_map.items():
@@ -174,7 +185,9 @@ def write_audit(result: dict[str, Any], output_dir: str | Path) -> None:
     target = Path(output_dir)
     target.mkdir(parents=True, exist_ok=True)
     payload = {key: value for key, value in result.items() if key != "rows"}
-    (target / "summary.json").write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    (target / "summary.json").write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     rows = result["rows"]
     fields = list(rows[0]) if rows else ["event_id", "rejection_reason"]
     with (target / "events.csv").open("w", encoding="utf-8", newline="") as stream:
@@ -191,7 +204,9 @@ def main() -> None:
     parser.add_argument("--end", default="2025-12-31")
     parser.add_argument("--historical-reference", type=Path)
     args = parser.parse_args()
-    write_audit(audit_news(args.input, args.start, args.end, args.historical_reference), args.output)
+    write_audit(
+        audit_news(args.input, args.start, args.end, args.historical_reference), args.output
+    )
 
 
 if __name__ == "__main__":

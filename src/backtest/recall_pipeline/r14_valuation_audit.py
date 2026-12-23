@@ -140,14 +140,21 @@ def _sha256(path: Path) -> str:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Audit R-14 valuation source coverage without labels")
+    parser = argparse.ArgumentParser(
+        description="Audit R-14 valuation source coverage without labels"
+    )
     parser.add_argument("--reference-root", required=True, type=Path)
     parser.add_argument("--start", required=True, type=date.fromisoformat)
     parser.add_argument("--end", required=True, type=date.fromisoformat)
     parser.add_argument("--output", required=True, type=Path)
     args = parser.parse_args()
     result = audit_valuation_inputs(args.reference_root, args.start, args.end, args.output)
-    print(json.dumps({k: result[k] for k in ("partition_count", "row_count", "fields", "status")}, ensure_ascii=False))
+    print(
+        json.dumps(
+            {k: result[k] for k in ("partition_count", "row_count", "fields", "status")},
+            ensure_ascii=False,
+        )
+    )
 
 
 if __name__ == "__main__":
