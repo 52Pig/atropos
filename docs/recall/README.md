@@ -9,10 +9,11 @@
 | 期次 | 研究方向 | 编号 |
 |---|---|---|
 | [一期](STRATEGY_DEMAND_POOL.md) | 从行情、成交、行业、基本面和事件提出假设 | R-01 至 R-24 |
-| [二期](STRATEGY_DEMAND_POOL_PHASE_2.md) | 从历史达标事件和已有组合遗漏的股票中寻找规律 | N-01 至 N-08 |
-| [三期](STRATEGY_DEMAND_POOL_PHASE_3.md) | 研究达标路径、交易制度、跨市场信息与召回名额分配 | T-01 至 T-15 |
-| [四期](STRATEGY_DEMAND_POOL_PHASE_4.md) | 研究多路信号关系、状态变化、交易行为与组合决策 | F-01 至 F-13 |
-| [五期](STRATEGY_DEMAND_POOL_PHASE_5.md) | 复原用户分享的 A 股策略简称、定义和回测口径 | U-01 至 U-09 |
+| [二期](STRATEGY_DEMAND_POOL_PHASE_2.md) | 股票关联关系挖掘 | R-24 |
+| [三期](STRATEGY_DEMAND_POOL_PHASE_3.md) | 从历史达标事件和已有组合遗漏的股票中寻找规律 | N-01 至 N-08 |
+| [四期](STRATEGY_DEMAND_POOL_PHASE_4.md) | 研究达标路径、交易制度、跨市场信息与召回名额分配 | T-01 至 T-15 |
+| [五期](STRATEGY_DEMAND_POOL_PHASE_5.md) | 研究多路信号关系、状态变化、交易行为与组合决策 | F-01 至 F-13 |
+| [六期](STRATEGY_DEMAND_POOL_PHASE_6.md) | 复原用户分享的 A 股策略简称、定义和回测口径 | U-01 至 U-09 |
 
 各期独立维护需求与进度，沿用同一套评估标准。进入实现前为策略编写独立设计文档。跨期复用已有需求时引用原编号，避免重复立项。
 
@@ -55,7 +56,7 @@
 | 遗传规划日频因子 R-22 | [设计与评价](gp_daily_factors.md) | F010 百分位版和 F008 反向版按用户决定分别发布为 1.0.0；匹配覆盖与字段 PIT 契约仍需跟踪 |
 | 龙虎榜、竞价与异动 R-15 | [详细设计 v0.3.1](leaderboard_auction_anomaly.md) | 第三轮研究设计有条件通过；策略未冻结；逐路数据审计中；未回测 |
 | 成交集中度突变 R-20 | [设计与历史评价](intraday_amount_concentration.md) | 当前版本归档、暂停调参；相对等数量随机扩容未证明有优势，仅保留分层线索 |
-| 日内价格弹性 R-18 | [设计与评价 v0.5.1](intraday_price_elasticity.md) | OLS v1.0.0 按用户决定纳入正式召回配置；Pearson 保留探索；自然扩容下精度低于动量基线 |
+| 日内价格弹性 R-18 | [设计与评价 v0.5.1](intraday_price_elasticity.md) | **已实现，已上线：`intraday_price_elasticity_ols` v1.0.0**；Pearson 保留探索，扩容精度低于动量基线 |
 | 缩量止跌 `sell_pressure_decay` | [详细设计 v0.6](sell_pressure_decay.md) | 研究结题；当前系列暂停调参，不上线 |
 | 放量承接 `sell_pressure_absorption` | [详细设计 v0.4](sell_pressure_absorption.md) | 研究结题；撤回 G11 保留建议，全系列暂停 |
 | 日内波动率效应基础验证 R-17 | [设计、计算与评估结果](intraday_volatility_effect.md) | 历史探索完成，五路不准入上线；早盘下跌与 G0 作为同类候选 |
@@ -83,3 +84,8 @@
 ### R-19 final status
 
 Independent validation is complete. All volatility-expansion routes are closed and unpublished because the frozen candidate did not establish stable random-expansion superiority or positive candidate quality in 2016-2020.
+
+
+| R-04 历史盘口流动性真空 | [详细设计 v0.1.0](r04_liquidity_vacuum.md) | **hold / data_blocked**；官方 Level-2 无跨交易日历史存储，本地无 2021–2025 十档归档 |
+| R-12 新闻事件与关注度变化 | [详细设计 v0.1.1](r12_news_attention.md) | **hold / mapping_blocked**；可按 `published_at` 开发，稳定证券映射缺失，暂不冻结候选 |
+| R-14 市值与估值错配 | [详细设计 v0.1.0](r14_valuation_mismatch.md) | **结题归档 / data_semantics_blocked**；交易日快照无法证明历史生效时间，未评价策略效果 |
