@@ -6,6 +6,7 @@ Agent 接手任务时，先阅读根目录的 [`AGENTS.md`](../AGENTS.md)。其�
 | 文档 | 用途 |
 |---|---|
 | [`AGENT_GUIDE.md`](AGENT_GUIDE.md) | Agent 接手、修改、验证和交接 |
+| [`PROJECT_BOUNDARIES.md`](PROJECT_BOUNDARIES.md) | quant_etl、Hephaestus-Forge 和 Atropos 的职责边界与交接契约 |
 | [`ARCHITECTURE.md`](ARCHITECTURE.md) | 系统边界、运行时序、模块职责和依赖方向 |
 | [`ARCHITECTURE_CONSTRAINTS.md`](ARCHITECTURE_CONSTRAINTS.md) | 正确性、可复现性和边界约束 |
 | [`DESIGN_DECISIONS.md`](DESIGN_DECISIONS.md) | 已接受的设计决策及兼容性影响 |
