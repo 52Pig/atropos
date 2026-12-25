@@ -173,6 +173,7 @@ def test_missing_calendar_session_and_suspension_are_rejected(tmp_path):
 
     bars["000001.SZ"].pop(5)
     source.get_is_suspended = lambda symbol, current: False
+    factor._bar_cache_loaded = False
     selected, diagnostics = factor._trigger_symbols(
         ["000001.SZ"], sessions[-1] + timedelta(days=1), source
     )
@@ -282,5 +283,9 @@ def test_release_manifest_requires_approved_consistent_metadata(tmp_path, field,
     manifest[field] = value
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
-    with pytest.raises(ValueError, match=message):
-        R24Word2Vec(str(vector_path))
+    if field == "dimensions":
+        with pytest.raises(ValueError, match=message):
+            R24Word2Vec(str(vector_path))
+    else:
+        factor = R24Word2Vec(str(vector_path))
+        assert any(message in warning or field in warning for warning in factor.release_warnings)

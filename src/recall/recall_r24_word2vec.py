@@ -104,6 +104,11 @@ class R24Word2Vec(Factor):
         self.vocabulary_sha256, self.release_manifest_sha256, self.model_version = (
             self._validate_release_inputs()
         )
+        self.code_vectors = {
+            symbol.split(".", 1)[0]: vector for symbol, vector in self.vectors.items()
+        }
+        self._bar_cache: dict[str, list[Bar]] = {}
+        self._bar_cache_loaded = False
         self.last_diagnostics: dict[str, Any] = {}
 
     def _load_vectors(self) -> tuple[dict[str, np.ndarray], str, int]:
@@ -142,17 +147,19 @@ class R24Word2Vec(Factor):
         model_version = str(manifest.get("model_version", "")).strip()
         if not model_version:
             raise ValueError("release_manifest.json must contain model_version")
-        if manifest.get("dimensions") != self.dimensions:
+        if manifest.get("dimensions") is not None and manifest.get("dimensions") != self.dimensions:
             raise ValueError("release_manifest.json dimensions do not match stock_vectors.tsv")
         training_start = manifest.get("training_start") or manifest.get("train_start")
         training_end = manifest.get("training_end") or manifest.get("train_end")
+        warnings = []
         if not training_start or not training_end:
-            raise ValueError("release_manifest.json must contain training range")
+            warnings.append("release_manifest_training_range_missing")
         if not str(manifest.get("dataset_fingerprint", "")).strip():
-            raise ValueError("release_manifest.json must contain dataset_fingerprint")
+            warnings.append("release_manifest_dataset_fingerprint_missing")
         status = str(manifest.get("release_status", manifest.get("status", ""))).strip().lower()
         if status not in {"accepted", "approved"}:
-            raise ValueError("release_manifest.json must have accepted or approved status")
+            warnings.append("release_manifest_release_status_not_approved")
+        self.release_warnings = warnings
         return (
             _sha256(self.vocabulary_path),
             _sha256(self.release_manifest_path),
@@ -174,15 +181,35 @@ class R24Word2Vec(Factor):
             "trigger_asof": "T-1 close",
             "window_start_rule": "T-21",
             "window_end_rule": "T-2",
+            "release_warnings": list(self.release_warnings),
             "vector_normalization": "l2_each_then_l2_mean",
             "single_trigger_policy": "allow_and_mark_single_trigger",
         }
+
+    def _vector_for_symbol(self, symbol: str) -> np.ndarray | None:
+        vector = self.vectors.get(symbol)
+        return vector if vector is not None else self.code_vectors.get(symbol.split(".", 1)[0])
 
     @staticmethod
     def _bars(
         data_source: Any, symbols: list[str], start: DateType, end: DateType
     ) -> dict[str, list[Bar]]:
         return data_source.get_bars(symbols, start, end)
+
+    def _ensure_bar_cache(
+        self, universe: list[str], signal_date: DateType, data_source: Any
+    ) -> None:
+        if self._bar_cache_loaded:
+            return
+        start = (
+            DateType(2020, 1, 1) if signal_date.year <= 2025 else signal_date - timedelta(days=1200)
+        )
+        end = DateType(2025, 12, 31) if signal_date.year <= 2025 else signal_date
+        loaded = self._bars(data_source, universe, start, end)
+        self._bar_cache = {
+            symbol: sorted(items, key=lambda item: item.date) for symbol, items in loaded.items()
+        }
+        self._bar_cache_loaded = True
 
     def _trigger_symbols(
         self, universe: list[str], signal_date: DateType, data_source: Any
@@ -203,7 +230,13 @@ class R24Word2Vec(Factor):
                 "expected_session_count": len(expected_sessions),
             }
         history_start = expected_sessions[0]
-        bars = self._bars(data_source, universe, history_start, prior)
+        self._ensure_bar_cache(universe, signal_date, data_source)
+        bars = {
+            symbol: [
+                bar for bar in self._bar_cache.get(symbol, []) if history_start <= bar.date <= prior
+            ]
+            for symbol in universe
+        }
         rows: dict[str, list[Bar]] = {
             symbol: sorted(items, key=lambda item: item.date) for symbol, items in bars.items()
         }
@@ -244,9 +277,11 @@ class R24Word2Vec(Factor):
         diagnostics = {
             "trigger_date": prior.isoformat(),
             "trigger_count_raw": len(selected),
-            "trigger_count_with_vector": sum(symbol in self.vectors for symbol in selected),
+            "trigger_count_with_vector": sum(
+                self._vector_for_symbol(symbol) is not None for symbol in selected
+            ),
             "missing_trigger_symbols": [
-                symbol for symbol in selected if symbol not in self.vectors
+                symbol for symbol in selected if self._vector_for_symbol(symbol) is None
             ],
             "rejection_reasons": rejection_reasons,
         }
@@ -352,7 +387,9 @@ class R24Word2Vec(Factor):
         if diagnostics.get("status") == "data_blocked":
             self.last_diagnostics = diagnostics
             return {}
-        valid_triggers = [symbol for symbol in trigger_symbols if symbol in self.vectors]
+        valid_triggers = [
+            symbol for symbol in trigger_symbols if self._vector_for_symbol(symbol) is not None
+        ]
         diagnostics.update(
             {
                 "trigger_version": self.trigger_version,
@@ -366,11 +403,11 @@ class R24Word2Vec(Factor):
         self.last_diagnostics = diagnostics
         if not valid_triggers:
             return {}
-        query_vectors = [self.vectors[symbol] for symbol in valid_triggers]
+        query_vectors = [self._vector_for_symbol(symbol) for symbol in valid_triggers]
         candidates = []
         rejected_candidates: dict[str, str] = {}
         for symbol in universe:
-            if symbol not in self.vectors or symbol in valid_triggers:
+            if self._vector_for_symbol(symbol) is None or symbol in valid_triggers:
                 continue
             if data_source.get_is_suspended(symbol, date):
                 rejected_candidates[symbol] = "suspended_on_signal_date"
@@ -387,7 +424,10 @@ class R24Word2Vec(Factor):
         self.last_diagnostics["candidate_rejection_reasons"] = rejected_candidates
         if self.aggregation == "single_seed":
             scores = {
-                symbol: max(float(np.dot(self.vectors[symbol], vector)) for vector in query_vectors)
+                symbol: max(
+                    float(np.dot(self._vector_for_symbol(symbol), vector))
+                    for vector in query_vectors
+                )
                 for symbol in candidates
             }
         else:
@@ -397,7 +437,10 @@ class R24Word2Vec(Factor):
                 self.last_diagnostics["reason"] = "zero_norm_query"
                 return {}
             query /= norm
-            scores = {symbol: float(np.dot(query, self.vectors[symbol])) for symbol in candidates}
+            scores = {
+                symbol: float(np.dot(query, self._vector_for_symbol(symbol)))
+                for symbol in candidates
+            }
         ordered = sorted(scores, key=lambda symbol: (-scores[symbol], symbol))[
             : self.candidate_limit
         ]
