@@ -90,7 +90,9 @@ score_T(c)=\cos(q_T,v_c)
 
 `theme_internal_strength` 必须使用 PIT 题材成员。`industry_relative_strength` 和 `breadth_confirmed_strength` 必须使用信号日有效的行业或题材成员。`leaderboard_net_buy` 只有在披露时间早于候选冻结时间时才可使用，采集时间不能替代披露时间。
 
-`limit_up_close` 首版固定按冻结板块规则重建适用涨停价，并以 T-1 的 PIT 名称/状态排除 ST 事件，不计算 ST 专属限价。普通主板涨跌停比例为 10%，科创板和创业板为 20%，北交所为 30%。上市前 20 个交易日排除，复牌首日按所属板块普通规则计算。官方涨停价字段只作为审计对照，不作为主输入。收盘价必须等于重建的适用涨停价，重建值与官方字段冲突时停止该日审计。
+`limit_up_close` 首版固定按冻结板块规则重建适用涨停价，并以 T-1 的 PIT 名称/状态排除 ST 事件，不计算 ST 专属限价。普通主板涨跌停比例为 10%，科创板和创业板为 20%，北交所为 30%。上市前 20 个交易日排除，复牌首日也排除，不把复牌首日按普通规则纳入。官方涨停价字段只作为审计对照，不作为主输入。收盘价必须等于重建的适用涨停价，重建值与官方字段冲突时停止该日审计。
+
+`persistent_strength` 在 T-3 至 T-1 窗口内任一交易日出现 ST 状态时，整只股票拒绝，不跳过该日继续计算。这样可以避免把不同涨跌停规则混入同一累计强势窗口。
 
 首轮登记顺序为 `limit_up_close`、`persistent_strength`、`abnormal_amount`、`volume_breakout`、`theme_internal_strength`。P1 版本在 P0 完成无标签审计后再进入实现。每个版本都要报告 trigger 数量、空池率、股票集中度和与其他 trigger 的重合率。
 

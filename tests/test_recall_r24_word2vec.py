@@ -205,7 +205,7 @@ def test_persistent_strength_uses_st_five_percent_limit(tmp_path):
         ]
     }
     source = FakeSource(rows)
-    source.get_is_st = lambda symbol, day: True
+    source.get_is_st = lambda symbol, day: day == sessions[-2]
     assert R24Word2Vec._persistent(rows, sessions[-1], source) == []
 
 

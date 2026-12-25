@@ -282,12 +282,10 @@ class R24Word2Vec(Factor):
             recent = items[-4:]
             if len(recent) < 4 or recent[0].close <= 0:
                 continue
-            if data_source.get_is_st(symbol, prior):
+            if any(data_source.get_is_st(symbol, item.date) for item in recent[-3:]):
                 continue
             down_limit = False
             for index, item in enumerate(recent[-3:], start=len(recent) - 3):
-                if data_source.get_is_st(symbol, item.date):
-                    continue
                 reference = item.prev_close or recent[index - 1].close
                 if reference > 0 and item.low <= _limit_price(reference, symbol, -1):
                     down_limit = True
