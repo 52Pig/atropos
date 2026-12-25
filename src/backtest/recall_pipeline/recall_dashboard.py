@@ -10,7 +10,7 @@ RETURN = "mean_return_5d:候选5日% hit_mean_return_5d:recall_target=true候选
 NEW = "added:新增送评 random_sample_count:有效新增 unique_days:有效新增日 overlap:重复 overlap_hits:重复命中 new_hits:新增命中 unique_precision:独有精度% micro_unique_precision:微独有精度% unique_lift:独有Lift delta:ΔRecall~"
 RANDOM = "random_days:评价日 random_expected_hits:期望命中 random_expected_recall_increment:期望增量~ random_excess_hits:命中优势 random_excess_recall:调整后增量~ random_expected_f1:随机扩容F1% random_f1_advantage:F1额外贡献~ rolling_windows:252日窗口 rolling_positive_hit_window_fraction:命中优势正窗口% rolling_positive_recall_window_fraction:Recall优势正窗口% positive:Recall正日 zero:零日 negative:Recall负日 joint_days:共同满额日"
 FIXED = "added:进入 displaced:挤出 new_hits:进入命中 lost_hits:挤出命中 net_hits:净增命中 precision:Precision% recall:Recall% f1:F1% fixed_delta:ΔRecall~"
-EXTERNAL = "version:版本 ic:IC icir:ICIR rank_ic:RankIC rank_icir:RankICIR annual_return:账户年化% max_drawdown:账户回撤% sharpe_ratio:Sharpe annual_volatility:年化波动%"
+EXTERNAL = "version:版本 ic:IC icir:ICIR rank_ic:RankIC rank_icir:RankICIR ic_days:IC有效日 rank_ic_days:RankIC有效日 strategy_return_observations:策略收益有效日 annual_return:策略年化收益% max_drawdown:策略最大回撤% sharpe_ratio:策略Sharpe annual_volatility:策略年化波动%"
 WINDOW = "random_excess_hits:命中优势 random_excess_recall:调整后增量~ random_f1_advantage:F1额外贡献~ fixed_delta:满额增量~"
 
 
@@ -51,7 +51,9 @@ def validate(data):
         or any([r] not in data["combinations"].values() for r in data["route_k"])
         or set(data["comparisons"]) != expected
         or data["combinations"].keys() != data["summaries"].keys()
-        or data["external"].keys() != data["route_k"].keys()
+        or set(data["external"])
+        - {"standard_dataset", "standard_dataset_all", "standard_dataset_hits"}
+        != set(data["route_k"])
     ):
         raise ValueError("Incomplete route coverage")
     for name, summary in data["summaries"].items():
@@ -109,6 +111,12 @@ def fmt(value, unit=""):
 
 
 def name(key):
+    if key == "standard_dataset":
+        return "标准数据集"
+    if key == "standard_dataset_all":
+        return "标准数据集全股票池"
+    if key == "standard_dataset_hits":
+        return "标准数据集命中池"
     if key == "baseline_only":
         return "基线"
     if key == "all_routes":
@@ -332,8 +340,8 @@ def render(data):
 <h3>{limits}</h3>{table({k: r["fixed"] for k, r in comp.items()}, FIXED)}</section>
 <section id="years"><h2>04　年度与滚动稳定性</h2><input type="search" aria-label="筛选年度和策略" placeholder="筛选年份或策略…">{years}{stability}</section>
 <section id="returns"><h2>05　收益诊断与独立回测</h2><p class="warning">未来五日标签存在重叠。每日候选平均收益连续复合可能接近 −100%，累计诊断收益与诊断回撤不能解释为可交易账户业绩。</p>
-{table(rows, RETURN)}<h3>五日因子相关性与多头账户</h3>{table(data["external"], EXTERNAL)}
-<p>NA 表示原运行的 factor_catalog 没有对应五日横截面统计或账户结果。禁止用入选股票代替全截面计算 IC。</p></section>
+{table(rows, RETURN)}<h3>五日因子相关性与策略收益诊断</h3>{table(data["external"], EXTERNAL)}
+<p>标准数据集全股票池包含当日全部有效评价股票，命中池仅含 recall_target=true 的股票。两行参考 IC 和 RankIC 使用截至信号日的 20 日平均成交额（ADV20）与五日收益计算。命中池按事后标签划分。各召回路由使用当日输出候选的分数。年化和回撤采用五日等权收益的日等效曲线，Sharpe 和波动率按 252/5 缩放。五日样本存在重叠，收益有效日按实际有收益的信号日计。</p></section>
 {extra_sections}
 <section id="audit"><h2>07　数据质量与复现</h2><p>标签状态　{escape(json.dumps(q["labels"], ensure_ascii=False))}　·　排除 {len(q["excluded"])} 日</p>
 <h3>候选拒绝原因</h3><pre>{escape(json.dumps(q["rejects"], ensure_ascii=False, indent=2)) if q["rejects"] else "NA · 未提供拒绝明细"}</pre>

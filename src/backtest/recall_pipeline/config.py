@@ -53,6 +53,7 @@ class RecallPipelineConfig:
     )
     selection_factor_scope: str = "published"
     external_inputs: list[str] = field(default_factory=list)
+    baseline_catalog_root: Optional[str] = None
     exact_duplicate_tolerance: float = 1e-12
     high_correlation_threshold: float = 0.995
     warmup_calendar_days: Optional[int] = None
@@ -113,6 +114,7 @@ class RecallPipelineConfig:
             "allocation_model",
             "selection_factor_scope",
             "external_inputs",
+            "baseline_catalog_root",
             "exact_duplicate_tolerance",
             "high_correlation_threshold",
             "warmup_calendar_days",
@@ -127,6 +129,11 @@ class RecallPipelineConfig:
             del options["output_root"]
         if "external_inputs" in options:
             options["external_inputs"] = external_inputs
+        if "baseline_catalog_root" in options and options["baseline_catalog_root"]:
+            baseline_path = Path(options["baseline_catalog_root"]).expanduser()
+            if not baseline_path.is_absolute():
+                baseline_path = (config_path.parent / baseline_path).resolve()
+            options["baseline_catalog_root"] = str(baseline_path)
         result = cls(backtest=backtest, output_root=str(output_path), **options)
         result.validate()
         return result
@@ -281,6 +288,7 @@ class RecallPipelineConfig:
             "allocation_model": self.allocation_model,
             "selection_factor_scope": self.selection_factor_scope,
             "external_inputs": self.external_inputs,
+            "baseline_catalog_root": self.baseline_catalog_root,
             "exact_duplicate_tolerance": self.exact_duplicate_tolerance,
             "high_correlation_threshold": self.high_correlation_threshold,
             "warmup_calendar_days": self.warmup_calendar_days,

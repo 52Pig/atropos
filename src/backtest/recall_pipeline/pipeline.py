@@ -20,6 +20,7 @@ from recall.combine import round_robin_candidates
 
 from ..application.factory import build_data_source
 from .backtest import run_target_backtest
+from .baseline_catalog import validate_baseline_catalog
 from .config import RecallPipelineConfig
 from .data import load_memory_data_source
 from .factor_compute import VECTORIZED_FACTORS, compute_factor_matrix
@@ -761,6 +762,17 @@ class RecallPipelineRunner:
 
     def run_recall(self, force: bool = False) -> dict:
         return self.run_stage1(force=force)
+
+    def validate_baselines(self) -> dict:
+        """Validate frozen per-route baseline files without recomputing them."""
+        if not self.config.baseline_catalog_root:
+            raise ValueError("baseline_catalog_root is required for baseline validation")
+        return validate_baseline_catalog(
+            self.config.baseline_catalog_root,
+            self.config.start_date,
+            self.config.end_date,
+            self.config.factors,
+        )
 
     def run_rank(self, force: bool = False) -> dict:
         return self.run_stage2(force=force)

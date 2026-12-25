@@ -49,12 +49,14 @@
 
 ## 解释与拒绝条件
 
-未来五日收益均值、累计诊断收益和最大诊断回撤不是交易账户业绩。未来 5 日标签重叠，不能将其解释为可成交净值、年化收益或账户回撤。若另有账户回测，应使用真实执行和费用模型，单独展示并标记执行假设。
+未来五日标签存在重叠。五日均值、累计收益、年化收益和回撤用于召回诊断。年化收益和回撤使用等权五日收益的日等效曲线，每个有效日按 `(1 + 五日均值)^(1/5)` 复合。Sharpe 和年化波动率使用 `sqrt(252/5)` 缩放。账户模拟独立于本报告。
 
 全篇不得把排序 Top20、IC/RankIC 或账户收益用于替代召回命中和增量证据。未知、未成熟、不可交易和故障按评价数据契约分开处理。标签不得参与信号生成、排序、B 名额分配或补位。
 
 ## 生成器输出
 
-`backtest.recall_pipeline.multi_route_metrics` 输出同名 CSV、JSON、HTML。JSON 的 `summaries` 逐组合保留 `sent`、`candidates`、`pool`、`targets`、`hits`、日均和微平均 Precision/Recall/F1/Lift、收益观测数和诊断字段。`comparisons` 保留新增候选、重复、随机期望和优势、20 日区块区间、共同满额日与固定预算增量。`annual` 保留年度及 252 日滚动窗口。`quality` 保留标签状态、拒绝原因、排除日及无法计算字段的 `na_reasons`。`external` 只填原运行真实存在的 IC、ICIR、账户统计，缺失为 null。
+`backtest.recall_pipeline.multi_route_metrics` 输出同名 CSV、JSON、HTML。JSON 的 `summaries` 逐组合保留 `sent`、`candidates`、`pool`、`targets`、`hits`、日均和微平均 Precision/Recall/F1/Lift、收益观测数和诊断字段。`comparisons` 保留新增候选、重复、随机期望和优势、20 日区块区间、共同满额日与固定预算增量。`annual` 保留年度及 252 日滚动窗口。`quality` 保留标签状态、拒绝原因、排除日及无法计算字段的 `na_reasons`。
 
-HTML 使用 `recall_dashboard` 的离线模板。它显示日均和微平均、均值调和 F1、B=500 容量、两类随机口径、年度与滚动稳定性、候选收益及命中目标候选收益诊断和 IC/账户字段。
+JSON 的 `external` 和 HTML 的五日因子相关性表包含各路召回、标准数据集全股票池、标准数据集命中池。全股票池包含同一评价日期的全部有效证券，命中池按 `recall_target=true` 事后划分。逐日按证券匹配分数与五日收益，计算 Pearson IC 和采用并列平均名次的 RankIC，再报告日均值、IR 和有效日数。召回路线使用冻结分数，两行标准数据集均用截至信号日的 20 日平均成交额 ADV20 作为参考分数。收益诊断同时报告收益有效日数。
+
+HTML 使用 `recall_dashboard` 的离线模板，显示日均和微平均、均值调和 F1、B=500 容量、两类随机口径、年度与滚动稳定性、候选收益、命中收益和上述分池诊断。

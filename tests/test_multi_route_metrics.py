@@ -63,6 +63,7 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
             "label_status",
             "recall_target",
             "forward_return_5d",
+            "adv20",
         ],
         [
             {
@@ -72,6 +73,7 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
                 "label_status": "valid",
                 "recall_target": str(target).lower(),
                 "forward_return_5d": value,
+                "adv20": 1 + float(value),
             }
             for symbol, target, value in (
                 ("000001", True, "0.10"),
@@ -141,6 +143,19 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     metadata = json.loads(output_path.with_suffix(".json").read_text(encoding="utf-8"))
     assert metadata["run_id"] == "fixture-run"
     assert metadata["dataset_version"] == "v2"
+    reference = metadata["external"]["standard_dataset_all"]
+    hits = metadata["external"]["standard_dataset_hits"]
+    assert "标准数据集全股票池" in report
+    assert "标准数据集命中池" in report
+    assert reference["strategy_return_observations"] == 2
+    assert reference["ic"] == pytest.approx(1.0)
+    assert reference["rank_ic"] == pytest.approx(1.0)
+    assert reference["ic_days"] == 1
+    assert reference["icir"] is None
+    assert reference["annual_return"] == pytest.approx((1.05 * 1.05) ** (252 / 10) - 1)
+    assert hits["strategy_return_observations"] == 2
+    assert hits["annual_return"] == pytest.approx((1.15 * 1.05) ** (252 / 10) - 1)
+    assert metadata["external"]["momentum"]["annual_return"] == pytest.approx(0.0)
     base = summaries["baseline_only"]
     assert (base["hits"], base["candidates"], base["targets"], base["pool"]) == (1, 2, 3, 5)
     assert summaries["all_routes"]["truncated"] == 1

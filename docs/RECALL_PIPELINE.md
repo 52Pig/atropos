@@ -22,6 +22,38 @@
 
 阶段之间只通过文件交接。只改选股方法时可以单独重跑阶段二和三，不必重算因子。每个阶段都保存配置、输入数据和上游阶段的指纹，以及输出文件的校验值。相同输入和代码会得到相同的运行目录。
 
+## 基线召回候选契约
+
+每条召回路由独立保存自己的每日候选文件，不把多路候选预先合并成一个不可追溯的基线文件。路由目录至少包含：
+
+```text
+recall/holdings/<route_name>/<YYYYMMDD>.csv
+recall/route_manifest.json
+```
+
+`route_manifest.json` 记录路由名称、版本、状态、信号日期范围、输入数据指纹、配置指纹和每日候选文件哈希。`status` 只描述发布状态，例如 `exploratory` 或 `published`，不改变候选文件本身。候选文件必须保留 `symbol`、`score`、`rank`、`factor_version` 和信号日期。
+
+研究任务使用单独的基线目录清单，例如：
+
+```text
+output/recall_pipeline/baseline_catalog/<period>/
+  catalog.json
+  routes/<route_name>/holdings/<YYYYMMDD>.csv
+  routes/<route_name>/route_manifest.json
+```
+
+`catalog.json` 只登记当前基线路由及其独立目录、版本、状态和文件指纹。新策略研究启动时先读取 `catalog.json`，再逐路校验候选文件是否覆盖研究日期、哈希是否一致、manifest 是否完整。缺少任何登记基线路由、日期文件或校验信息时，任务必须报告缺失项并停止基线对比，不能自动重算基线，也不能把缺失路由静默当作空候选。
+
+配置中使用 `baseline_catalog_root` 指向该目录。可先单独执行：
+
+```powershell
+python -m backtest.recall_pipeline baseline-check --config config/recall_pipeline.local.json
+```
+
+该命令只读取和校验各路已冻结文件，不生成候选、不运行基线、不读取未来标签。成功时返回 `status=validated`。失败时返回缺失路由、缺失日期、manifest 错误或 checksum 不一致的具体列表。
+
+新召回策略只生成自己的 `routes/<new_route>/` 输出。基线候选只在最终评估合并阶段读取，用于自然扩容、独有候选和 B=500 对比。基线生成和新策略生成的时间、代码及输入指纹分别记录，避免把基线重算结果混入新增策略证据。
+
 阶段二目前使用“入选因子的 z-score 等权平均”作为演示排序器。阶段三目前使用“分数 softmax 后按单股上限分配”作为演示仓位器。这两个基线都不是训练好的预测模型，也不会自动训练模型。
 
 阶段一同时评估探索中因子和正式发布因子。因子配置的 `status` 默认为 `exploratory`。正式因子必须提供版本和评审记录。阶段二默认只消费正式因子，探索因子只有在 `selection_factor_scope` 显式设为 `exploratory` 或 `all` 时才会用于阶段二、三的试验。
