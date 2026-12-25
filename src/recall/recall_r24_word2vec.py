@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import csv
 import hashlib
+import json
 import math
 from datetime import date as DateType, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
 
@@ -47,12 +49,7 @@ def _normalise(symbol: str, vector: np.ndarray) -> np.ndarray | None:
 def _previous_session(data_source: Any, signal_date: DateType) -> DateType | None:
     days = data_source.get_trading_days(signal_date - timedelta(days=15), signal_date)
     prior = [day for day in days if day < signal_date]
-    if prior:
-        return prior[-1]
-    candidate = signal_date - timedelta(days=1)
-    while candidate.weekday() >= 5:
-        candidate -= timedelta(days=1)
-    return candidate
+    return prior[-1] if prior else None
 
 
 def _board_ratio(symbol: str) -> float:
@@ -62,6 +59,14 @@ def _board_ratio(symbol: str) -> float:
     if code.startswith(("4", "8", "92")):
         return 0.30
     return 0.10
+
+
+def _limit_price(reference: float, symbol: str, direction: int) -> float:
+    """Rebuild a 0.01-tick limit price from the unadjusted previous close."""
+    raw = Decimal(str(reference)) * (
+        Decimal("1") + Decimal(str(direction)) * Decimal(str(_board_ratio(symbol)))
+    )
+    return float(raw.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 class R24Word2Vec(Factor):
@@ -87,6 +92,11 @@ class R24Word2Vec(Factor):
         self.candidate_limit = candidate_limit
         self.aggregation = aggregation
         self.vectors, self.vector_sha256, self.dimensions = self._load_vectors()
+        self.vocabulary_path = self.vector_path.with_name("vocabulary.json")
+        self.release_manifest_path = self.vector_path.with_name("release_manifest.json")
+        self.vocabulary_sha256, self.release_manifest_sha256, self.model_version = (
+            self._validate_release_inputs()
+        )
         self.last_diagnostics: dict[str, Any] = {}
 
     def _load_vectors(self) -> tuple[dict[str, np.ndarray], str, int]:
@@ -111,6 +121,45 @@ class R24Word2Vec(Factor):
                     vectors[symbol] = vector
         return vectors, _sha256(self.vector_path), dimensions
 
+    def _validate_release_inputs(self) -> tuple[str, str, str]:
+        if not self.vocabulary_path.is_file() or not self.release_manifest_path.is_file():
+            raise FileNotFoundError(
+                "Word2Vec vocabulary.json and release_manifest.json are required"
+            )
+        vocabulary = json.loads(self.vocabulary_path.read_text(encoding="utf-8"))
+        if isinstance(vocabulary, dict):
+            vocabulary = vocabulary.get("vocabulary", vocabulary.get("tokens", []))
+        if not isinstance(vocabulary, list) or set(vocabulary) != set(self.vectors):
+            raise ValueError("vocabulary.json does not match stock_vectors.tsv")
+        manifest = json.loads(self.release_manifest_path.read_text(encoding="utf-8"))
+        model_version = str(manifest.get("model_version", "")).strip()
+        if not model_version:
+            raise ValueError("release_manifest.json must contain model_version")
+        return (
+            _sha256(self.vocabulary_path),
+            _sha256(self.release_manifest_path),
+            model_version,
+        )
+
+    def input_manifest(self) -> dict[str, Any]:
+        return {
+            "route_name": ROUTE_NAME,
+            "route_version": ROUTE_VERSION,
+            "trigger_version": self.trigger_version,
+            "aggregation": self.aggregation,
+            "candidate_limit": self.candidate_limit,
+            "vector_model_version": self.model_version,
+            "vector_dimensions": self.dimensions,
+            "vector_sha256": self.vector_sha256,
+            "vocabulary_sha256": self.vocabulary_sha256,
+            "release_manifest_sha256": self.release_manifest_sha256,
+            "trigger_asof": "T-1 close",
+            "window_start_rule": "T-21",
+            "window_end_rule": "T-2",
+            "vector_normalization": "l2_each_then_l2_mean",
+            "single_trigger_policy": "allow_and_mark_single_trigger",
+        }
+
     @staticmethod
     def _bars(
         data_source: Any, symbols: list[str], start: DateType, end: DateType
@@ -123,16 +172,44 @@ class R24Word2Vec(Factor):
         prior = _previous_session(data_source, signal_date)
         if prior is None:
             return [], {"trigger_date": None, "reason": "no_previous_session"}
-        history_start = prior - timedelta(days=45)
+        calendar = [
+            day
+            for day in data_source.get_trading_days(prior - timedelta(days=60), prior)
+            if day <= prior
+        ]
+        expected_sessions = calendar[-21:]
+        if len(expected_sessions) != 21 or expected_sessions[-1] != prior:
+            return [], {
+                "trigger_date": prior.isoformat(),
+                "reason": "incomplete_pit_trading_calendar",
+                "expected_session_count": len(expected_sessions),
+            }
+        history_start = expected_sessions[0]
         bars = self._bars(data_source, universe, history_start, prior)
         rows: dict[str, list[Bar]] = {
             symbol: sorted(items, key=lambda item: item.date) for symbol, items in bars.items()
         }
-        valid = {
-            symbol: items
-            for symbol, items in rows.items()
-            if items and items[-1].date == prior and len(items) >= 22
-        }
+        valid = {}
+        rejection_reasons: dict[str, str] = {}
+        expected_set = set(expected_sessions)
+        for symbol in universe:
+            items = rows.get(symbol, [])
+            item_dates = {item.date for item in items}
+            if item_dates != expected_set:
+                rejection_reasons[symbol] = "missing_or_extra_trading_session"
+                continue
+            if any(data_source.get_is_suspended(symbol, day) for day in expected_sessions):
+                rejection_reasons[symbol] = "suspended_in_trigger_window"
+                continue
+            listing_date = data_source.get_listing_date(symbol)
+            if listing_date is not None and listing_date > expected_sessions[0]:
+                rejection_reasons[symbol] = "listed_after_window_start"
+                continue
+            delisting_date = data_source.get_delisting_date(symbol)
+            if delisting_date is not None and delisting_date <= prior:
+                rejection_reasons[symbol] = "delisted_on_or_before_trigger_date"
+                continue
+            valid[symbol] = items
         if self.trigger_version == "limit_up_close":
             selected = self._limit_up(valid, prior, data_source)
         elif self.trigger_version == "persistent_strength":
@@ -150,6 +227,7 @@ class R24Word2Vec(Factor):
             "missing_trigger_symbols": [
                 symbol for symbol in selected if symbol not in self.vectors
             ],
+            "rejection_reasons": rejection_reasons,
         }
         if self.trigger_version == "theme_internal_strength":
             diagnostics.update(
@@ -176,9 +254,8 @@ class R24Word2Vec(Factor):
                 reference = items[-2].close
             if reference is None or reference <= 0 or bar.close <= 0:
                 continue
-            limit_price = reference * (1.0 + _board_ratio(symbol))
-            tolerance = max(0.01, abs(limit_price) * 1e-4)
-            if abs(bar.close - limit_price) <= tolerance:
+            limit_price = _limit_price(reference, symbol, 1)
+            if bar.close == limit_price:
                 selected.append(symbol)
         return selected
 
@@ -189,9 +266,13 @@ class R24Word2Vec(Factor):
             recent = items[-4:]
             if len(recent) < 4 or recent[0].close <= 0:
                 continue
-            if any(
-                item.low <= item.close * (1.0 - _board_ratio(symbol)) + 0.01 for item in recent[-3:]
-            ):
+            down_limit = False
+            for index, item in enumerate(recent[-3:], start=len(recent) - 3):
+                reference = item.prev_close or recent[index - 1].close
+                if reference > 0 and item.low <= _limit_price(reference, symbol, -1):
+                    down_limit = True
+                    break
+            if down_limit:
                 continue
             returns[symbol] = recent[-1].close / recent[0].close - 1.0
         return R24Word2Vec._top_quantile(returns, 0.10)
@@ -246,6 +327,7 @@ class R24Word2Vec(Factor):
                 "aggregation": self.aggregation,
                 "vector_sha256": self.vector_sha256,
                 "vector_dimensions": self.dimensions,
+                "vector_model_version": self.model_version,
                 "single_trigger": len(valid_triggers) == 1,
             }
         )
@@ -253,9 +335,24 @@ class R24Word2Vec(Factor):
         if not valid_triggers:
             return {}
         query_vectors = [self.vectors[symbol] for symbol in valid_triggers]
-        candidates = [
-            symbol for symbol in universe if symbol in self.vectors and symbol not in valid_triggers
-        ]
+        candidates = []
+        rejected_candidates: dict[str, str] = {}
+        for symbol in universe:
+            if symbol not in self.vectors or symbol in valid_triggers:
+                continue
+            if data_source.get_is_suspended(symbol, date):
+                rejected_candidates[symbol] = "suspended_on_signal_date"
+                continue
+            listing_date = data_source.get_listing_date(symbol)
+            if listing_date is not None and listing_date > date:
+                rejected_candidates[symbol] = "listed_after_signal_date"
+                continue
+            delisting_date = data_source.get_delisting_date(symbol)
+            if delisting_date is not None and delisting_date <= date:
+                rejected_candidates[symbol] = "delisted_on_or_before_signal_date"
+                continue
+            candidates.append(symbol)
+        self.last_diagnostics["candidate_rejection_reasons"] = rejected_candidates
         if self.aggregation == "single_seed":
             scores = {
                 symbol: max(float(np.dot(self.vectors[symbol], vector)) for vector in query_vectors)
