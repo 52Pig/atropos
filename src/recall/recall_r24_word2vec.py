@@ -135,6 +135,17 @@ class R24Word2Vec(Factor):
         model_version = str(manifest.get("model_version", "")).strip()
         if not model_version:
             raise ValueError("release_manifest.json must contain model_version")
+        if manifest.get("dimensions") != self.dimensions:
+            raise ValueError("release_manifest.json dimensions do not match stock_vectors.tsv")
+        training_start = manifest.get("training_start") or manifest.get("train_start")
+        training_end = manifest.get("training_end") or manifest.get("train_end")
+        if not training_start or not training_end:
+            raise ValueError("release_manifest.json must contain training range")
+        if not str(manifest.get("dataset_fingerprint", "")).strip():
+            raise ValueError("release_manifest.json must contain dataset_fingerprint")
+        status = str(manifest.get("release_status", manifest.get("status", ""))).strip().lower()
+        if status not in {"accepted", "approved"}:
+            raise ValueError("release_manifest.json must have accepted or approved status")
         return (
             _sha256(self.vocabulary_path),
             _sha256(self.release_manifest_path),
@@ -209,11 +220,14 @@ class R24Word2Vec(Factor):
             if delisting_date is not None and delisting_date <= prior:
                 rejection_reasons[symbol] = "delisted_on_or_before_trigger_date"
                 continue
+            if getattr(data_source, "get_is_resumption", lambda *_: False)(symbol, prior):
+                rejection_reasons[symbol] = "resumption_on_trigger_date"
+                continue
             valid[symbol] = items
         if self.trigger_version == "limit_up_close":
             selected = self._limit_up(valid, prior, data_source)
         elif self.trigger_version == "persistent_strength":
-            selected = self._persistent(valid)
+            selected = self._persistent(valid, prior, data_source)
         elif self.trigger_version == "abnormal_amount":
             selected = self._abnormal_amount(valid)
         elif self.trigger_version == "volume_breakout":
@@ -247,8 +261,10 @@ class R24Word2Vec(Factor):
             listing_date = data_source.get_listing_date(symbol)
             if listing_date is not None:
                 age = len([item for item in items if item.date >= listing_date])
-                if age < 20:
+                if age <= 20:
                     continue
+            if getattr(data_source, "get_is_resumption", lambda *_: False)(symbol, prior):
+                continue
             reference = bar.prev_close
             if reference is None and len(items) >= 2:
                 reference = items[-2].close
@@ -260,14 +276,18 @@ class R24Word2Vec(Factor):
         return selected
 
     @staticmethod
-    def _persistent(rows: dict[str, list[Bar]]) -> list[str]:
+    def _persistent(rows: dict[str, list[Bar]], prior: DateType, data_source: Any) -> list[str]:
         returns: dict[str, float] = {}
         for symbol, items in rows.items():
             recent = items[-4:]
             if len(recent) < 4 or recent[0].close <= 0:
                 continue
+            if data_source.get_is_st(symbol, prior):
+                continue
             down_limit = False
             for index, item in enumerate(recent[-3:], start=len(recent) - 3):
+                if data_source.get_is_st(symbol, item.date):
+                    continue
                 reference = item.prev_close or recent[index - 1].close
                 if reference > 0 and item.low <= _limit_price(reference, symbol, -1):
                     down_limit = True

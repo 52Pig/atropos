@@ -1,6 +1,8 @@
 import json
 from datetime import date, timedelta
 
+import pytest
+
 from market_data.schema import Bar
 from recall.recall_r24_word2vec import R24Word2Vec
 
@@ -37,6 +39,9 @@ class FakeSource:
     def get_is_suspended(self, symbol, day):
         return False
 
+    def get_is_resumption(self, symbol, day):
+        return False
+
 
 def _write_vectors(path):
     with path.open("w", encoding="utf-8", newline="") as stream:
@@ -48,7 +53,17 @@ def _write_vectors(path):
         json.dumps(["000001.SZ", "000002.SZ", "000003.SZ"]), encoding="utf-8"
     )
     path.with_name("release_manifest.json").write_text(
-        json.dumps({"model_version": "test-word2vec"}), encoding="utf-8"
+        json.dumps(
+            {
+                "model_version": "test-word2vec",
+                "dimensions": 3,
+                "training_start": "2000-01-01",
+                "training_end": "2025-12-31",
+                "dataset_fingerprint": "dataset-test",
+                "release_status": "approved",
+            }
+        ),
+        encoding="utf-8",
     )
 
 
@@ -85,7 +100,17 @@ def test_word2vec_rejects_bad_vector_dimension(tmp_path):
     vector_path.write_text("2\t3\n000001.SZ\t1 0\n", encoding="utf-8")
     vector_path.with_name("vocabulary.json").write_text(json.dumps(["000001.SZ"]), encoding="utf-8")
     vector_path.with_name("release_manifest.json").write_text(
-        json.dumps({"model_version": "test-word2vec"}), encoding="utf-8"
+        json.dumps(
+            {
+                "model_version": "test-word2vec",
+                "dimensions": 3,
+                "training_start": "2000-01-01",
+                "training_end": "2025-12-31",
+                "dataset_fingerprint": "dataset-test",
+                "release_status": "approved",
+            }
+        ),
+        encoding="utf-8",
     )
 
     try:
@@ -167,3 +192,69 @@ def test_missing_pit_calendar_does_not_fallback_to_weekend(tmp_path):
 
     assert selected == []
     assert diagnostics["reason"] == "no_previous_session"
+
+
+def test_persistent_strength_uses_st_five_percent_limit(tmp_path):
+    vector_path = tmp_path / "stock_vectors.tsv"
+    _write_vectors(vector_path)
+    sessions = [date(2026, 1, 5) + timedelta(days=index) for index in range(4)]
+    rows = {
+        "000001.SZ": [
+            Bar("000001.SZ", day, 10, 10, 9.5 if index == 3 else 10, 10 + index, 1, 100)
+            for index, day in enumerate(sessions)
+        ]
+    }
+    source = FakeSource(rows)
+    source.get_is_st = lambda symbol, day: True
+    assert R24Word2Vec._persistent(rows, sessions[-1], source) == []
+
+
+def test_listing_initial_period_and_resumption_are_rejected(tmp_path):
+    vector_path = tmp_path / "stock_vectors.tsv"
+    _write_vectors(vector_path)
+    sessions = []
+    day = date(2026, 1, 2)
+    while len(sessions) < 21:
+        if day.weekday() < 5:
+            sessions.append(day)
+        day += timedelta(days=1)
+    bars = {
+        "000001.SZ": [Bar("000001.SZ", current, 10, 10, 10, 10, 1, 100) for current in sessions]
+    }
+    source = FakeSource(bars)
+    source.get_trading_days = lambda start, end: sessions
+    source.get_listing_date = lambda symbol: sessions[-10]
+    factor = R24Word2Vec(str(vector_path), trigger_version="limit_up_close")
+    selected, diagnostics = factor._trigger_symbols(
+        ["000001.SZ"], sessions[-1] + timedelta(days=1), source
+    )
+    assert selected == []
+    assert diagnostics["rejection_reasons"]["000001.SZ"] == "listed_after_window_start"
+
+    source.get_listing_date = lambda symbol: None
+    source.get_is_resumption = lambda symbol, day: day == sessions[-1]
+    selected, diagnostics = factor._trigger_symbols(
+        ["000001.SZ"], sessions[-1] + timedelta(days=1), source
+    )
+    assert selected == []
+    assert diagnostics["rejection_reasons"]["000001.SZ"] == "resumption_on_trigger_date"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("dimensions", 99, "dimensions"),
+        ("dataset_fingerprint", "", "dataset_fingerprint"),
+        ("release_status", "pending", "accepted or approved"),
+    ],
+)
+def test_release_manifest_requires_approved_consistent_metadata(tmp_path, field, value, message):
+    vector_path = tmp_path / "stock_vectors.tsv"
+    _write_vectors(vector_path)
+    manifest_path = vector_path.with_name("release_manifest.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest[field] = value
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(ValueError, match=message):
+        R24Word2Vec(str(vector_path))
