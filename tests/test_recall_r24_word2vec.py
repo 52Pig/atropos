@@ -209,6 +209,32 @@ def test_persistent_strength_uses_st_five_percent_limit(tmp_path):
     assert R24Word2Vec._persistent(rows, sessions[-1], source) == []
 
 
+def test_price_triggers_use_adjusted_close_for_corporate_actions(tmp_path):
+    vector_path = tmp_path / "stock_vectors.tsv"
+    _write_vectors(vector_path)
+    sessions = [date(2026, 1, 5) + timedelta(days=index) for index in range(22)]
+    rows = {
+        "000001.SZ": [
+            Bar(
+                "000001.SZ",
+                day,
+                9,
+                9,
+                9,
+                9 if index < 21 else 5,
+                1,
+                200 if index == 21 else 100,
+                adj_factor=1 if index < 21 else 2,
+            )
+            for index, day in enumerate(sessions)
+        ]
+    }
+    source = FakeSource(rows)
+    assert R24Word2Vec._persistent(rows, sessions[-1], source) == ["000001.SZ"]
+    assert R24Word2Vec._abnormal_amount(rows) == ["000001.SZ"]
+    assert R24Word2Vec._volume_breakout(rows) == ["000001.SZ"]
+
+
 def test_listing_initial_period_and_resumption_are_rejected(tmp_path):
     vector_path = tmp_path / "stock_vectors.tsv"
     _write_vectors(vector_path)

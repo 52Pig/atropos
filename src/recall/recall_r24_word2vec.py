@@ -69,6 +69,13 @@ def _limit_price(reference: float, symbol: str, direction: int) -> float:
     return float(raw.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def _adjusted_close(bar: Bar) -> float | None:
+    value = float(bar.adjusted_close())
+    if not math.isfinite(value) or value <= 0:
+        return None
+    return value
+
+
 class R24Word2Vec(Factor):
     """Generate Word2Vec candidates from an independent T-1 trigger basket."""
 
@@ -280,7 +287,9 @@ class R24Word2Vec(Factor):
         returns: dict[str, float] = {}
         for symbol, items in rows.items():
             recent = items[-4:]
-            if len(recent) < 4 or recent[0].close <= 0:
+            start_price = _adjusted_close(recent[0]) if len(recent) >= 4 else None
+            end_price = _adjusted_close(recent[-1]) if len(recent) >= 4 else None
+            if start_price is None or end_price is None:
                 continue
             if any(data_source.get_is_st(symbol, item.date) for item in recent[-3:]):
                 continue
@@ -292,20 +301,22 @@ class R24Word2Vec(Factor):
                     break
             if down_limit:
                 continue
-            returns[symbol] = recent[-1].close / recent[0].close - 1.0
+            returns[symbol] = end_price / start_price - 1.0
         return R24Word2Vec._top_quantile(returns, 0.10)
 
     @staticmethod
     def _abnormal_amount(rows: dict[str, list[Bar]]) -> list[str]:
         scores = {}
         for symbol, items in rows.items():
-            if len(items) < 22 or items[-1].close <= 0 or items[-2].close <= 0:
+            current_price = _adjusted_close(items[-1])
+            previous_price = _adjusted_close(items[-2]) if len(items) >= 2 else None
+            if len(items) < 22 or current_price is None or previous_price is None:
                 continue
             baseline = [item.amount for item in items[-21:-1] if item.amount > 0]
             if len(baseline) < 15:
                 continue
             ratio = items[-1].amount / float(np.median(baseline))
-            if ratio >= 2.0 and items[-1].close / items[-2].close - 1.0 > 0:
+            if ratio >= 2.0 and current_price / previous_price - 1.0 > 0:
                 scores[symbol] = ratio
         return sorted(scores)
 
@@ -315,12 +326,15 @@ class R24Word2Vec(Factor):
         for symbol, items in rows.items():
             if len(items) < 22:
                 continue
-            baseline_prices = [item.close for item in items[-21:-1] if item.close > 0]
+            baseline_prices = [
+                price for item in items[-21:-1] if (price := _adjusted_close(item)) is not None
+            ]
             baseline_amount = [item.amount for item in items[-21:-1] if item.amount > 0]
-            if len(baseline_prices) < 15 or len(baseline_amount) < 15:
+            current_price = _adjusted_close(items[-1])
+            if len(baseline_prices) < 15 or len(baseline_amount) < 15 or current_price is None:
                 continue
             if (
-                items[-1].close > max(baseline_prices)
+                current_price > max(baseline_prices)
                 and items[-1].amount / np.median(baseline_amount) >= 1.5
             ):
                 selected.append(symbol)
