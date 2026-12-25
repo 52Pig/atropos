@@ -27,7 +27,7 @@ D:\tool\pycharm_workspace\Hephaestus-Forge\output\recall\word2vec
 
 当前发布清单记录的模型为 `word2vec_skipgram_negative_sampling`，向量维度为 64，词表约 5,359 只。当前评估报告是样本内共现检索诊断，不能作为 R-24 召回效果证据。
 
-向量由 2000–2025 的数据训练得到。若直接用于 2021–2025 历史评价，会把评价期后信息带入向量。正式回测必须使用按训练截止日生成的向量版本，或明确把当前版本限制为非正式的静态相似度诊断。候选冻结前不得读取 v2 标签。
+向量由 2000–2025 的数据训练得到。本方案将该预训练向量作为固定模型输入，不在 Atropos 内重训或按评价区间重新选择。模型版本、训练范围和数据集 fingerprint 记录在 manifest 中。候选冻结前不得读取 v2 标签。
 
 ## 3. 共同候选打分
 
@@ -37,7 +37,7 @@ D:\tool\pycharm_workspace\Hephaestus-Forge\output\recall\word2vec
 u_s=\frac{v_s}{\lVert v_s\rVert_2}
 \]
 
-零范数、非有限值或维度不一致的向量视为缺失，不参与查询向量。缺失向量的 trigger 仍计入原始 trigger 数量，并在 manifest 中记录 `trigger_count_raw`、`trigger_count_with_vector` 和 `missing_trigger_symbols`。缺失后有效 trigger 数少于 2 只时，该日为空池。
+零范数、非有限值或维度不一致的向量视为缺失，不参与查询向量。缺失向量的 trigger 仍计入原始 trigger 数量，并在 manifest 中记录 `trigger_count_raw`、`trigger_count_with_vector` 和 `missing_trigger_symbols`。有效 trigger 为 1 只时允许计算，并标记 `single_trigger=true`。只有没有有效 trigger 时才为空池。
 
 基础查询向量使用有效 trigger 向量均值，均值后再次做 L2 归一化：
 
@@ -85,12 +85,12 @@ score_T(c)=\cos(q_T,v_c)
 | `industry_relative_strength` | T-1 个股收益减所属行业指数收益大于 0，且行业内超额收益位于前 20% | 行业指数定义、行业成员 PIT、行业内至少 10 只有效成员 |
 | `high_turnover_strength` | 换手率位于横截面前 20%，收益为正，且成交额不低于横截面第 30 百分位 | 换手率来源、横截面分母、成交额下限 |
 | `gap_open_close_strength` | T-1 开盘相对前收盘高开至少 2%，收盘位置 `(close-low)/(high-low)` 至少 0.8，且成交额 / T-21 至 T-2 中位数至少 1.5 | 高开和收盘位置阈值固定，基准窗口排除 T-1 |
-| `leaderboard_net_buy` | T-1 正式披露且披露时间不晚于 T-1 15:00 的龙虎榜股票，买方净额位于当日披露股票前 20% | 披露时间、净额字段、证券映射、修订链、冻结时刻 |
+| `leaderboard_net_buy` | T-1 正式披露且披露时间不晚于 T-1 15:00 的龙虎榜股票，要求 `net_buy > 0`，再取买方净额位于当日披露股票前 20% 的股票 | 披露时间、净额字段、证券映射、修订链、冻结时刻 |
 | `breadth_confirmed_strength` | 行业或题材至少 10 只有效成员中，T-1 收益超过 3% 的成员占比至少 40%，再从该组取收益前 20% 的股票 | 成员 PIT、3% 收益阈值、40% 广度阈值、最小成员数 |
 
 `theme_internal_strength` 必须使用 PIT 题材成员。`industry_relative_strength` 和 `breadth_confirmed_strength` 必须使用信号日有效的行业或题材成员。`leaderboard_net_buy` 只有在披露时间早于候选冻结时间时才可使用，采集时间不能替代披露时间。
 
-`limit_up_close` 首版固定使用 T-1 的 PIT 名称/状态排除 ST 事件，不计算 ST 专属限价。普通主板涨跌停比例为 10%，科创板和创业板为 20%，北交所为 30%。上市前 20 个交易日排除，复牌首日按所属板块普通规则计算。收盘价必须等于适用涨停价，允许使用交易所限价字段或按已冻结板块规则计算，但两者冲突时停止该日审计。
+`limit_up_close` 首版固定按冻结板块规则重建适用涨停价，并以 T-1 的 PIT 名称/状态排除 ST 事件，不计算 ST 专属限价。普通主板涨跌停比例为 10%，科创板和创业板为 20%，北交所为 30%。上市前 20 个交易日排除，复牌首日按所属板块普通规则计算。官方涨停价字段只作为审计对照，不作为主输入。收盘价必须等于重建的适用涨停价，重建值与官方字段冲突时停止该日审计。
 
 首轮登记顺序为 `limit_up_close`、`persistent_strength`、`abnormal_amount`、`volume_breakout`、`theme_internal_strength`。P1 版本在 P0 完成无标签审计后再进入实现。每个版本都要报告 trigger 数量、空池率、股票集中度和与其他 trigger 的重合率。
 
@@ -162,7 +162,8 @@ top_quantile = 0.20
 minimum_valid_observations = 15
 vector_normalization = l2_each_then_l2_mean
 zero_norm_policy = reject
-missing_trigger_policy = count_raw_and_reject_if_valid_lt_2
+missing_trigger_policy = count_raw_and_allow_single_valid_trigger
+single_trigger_policy = allow_and_mark_single_trigger
 candidate_limit = 100
 combination_rule
 holm_family = r24_word2vec_trigger_family
@@ -180,11 +181,11 @@ baseline_routes_for_evaluation_only
 - 每日 trigger 数量、空池率和异常集中度。
 - trigger 股票是否被错误召回。
 - 不同 trigger 版本的重合率。
-- 训练截止日与评价信号日的时间关系。
+- 预训练模型版本、训练范围和评价信号日的固定输入关系。
 - 停牌、上市年龄、退市状态过滤覆盖。
 - 向量缺失按日期和证券状态分组统计，不能静默补零。
 
-若只能使用 2000–2025 全量训练向量，先输出无标签相似度诊断，不进入正式 v2 回测。只有按训练截止日隔离或完成明确的静态模型研究登记后，才可冻结候选。
+2000–2025 全量预训练向量可以作为固定输入进入适配器和无标签审计。正式 v2 回测仍需先完成候选冻结、输入指纹登记和本方案的无标签审计。
 
 ## 8. 统一评估
 
