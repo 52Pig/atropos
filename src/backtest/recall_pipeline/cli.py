@@ -26,7 +26,8 @@ def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
     )
     if phase is None:
         parser.add_argument(
-            "phase", choices=("recall", "rank", "portfolio", "all", "status", "review")
+            "phase",
+            choices=("recall", "rank", "portfolio", "all", "status", "review", "baseline-check"),
         )
         parser.add_argument("--evaluation-dir", type=Path, help="v1.7 review input directory")
     parser.add_argument("--config", "-c", required=True, help="Recall pipeline JSON configuration")
@@ -53,7 +54,9 @@ def main(argv=None, phase: str | None = None) -> int:
         config = RecallPipelineConfig.from_json(args.config)
         runner = RecallPipelineRunner(config)
         selected_phase = phase or args.phase
-        if selected_phase == "recall":
+        if selected_phase == "baseline-check":
+            result = runner.validate_baselines()
+        elif selected_phase == "recall":
             result = runner.run_recall(force=args.force)
         elif selected_phase == "rank":
             result = runner.run_rank(force=args.force)

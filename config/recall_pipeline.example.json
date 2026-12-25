@@ -24,6 +24,7 @@
   "max_drawdown_stop": 0.0,
   "recall_pipeline": {
     "pipeline_id": "daily_recall",
+    "baseline_catalog_root": "../output/recall_pipeline/baseline_catalog/2021_2025",
     "factor_workers": 4,
     "output_root": "../output/recall_pipeline",
     "factors": [
