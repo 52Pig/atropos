@@ -4,11 +4,13 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import math
 import json
 from collections import Counter, defaultdict
 from pathlib import Path
 from statistics import median
 from math import prod
+import numpy as np
 from recall.combine import round_robin_candidates
 from .incremental_evaluation import (
     block_bootstrap_mean_interval,
@@ -18,6 +20,7 @@ from .incremental_evaluation import (
     DEFAULT_RANDOM_SEED,
 )
 from .recall_dashboard import render
+from .metrics import average_ranks, ic_series_summary, safe_correlation
 
 
 def _csv(path):
@@ -142,11 +145,12 @@ def _freeze(root, routes, aliases):
     return frozen, digest.hexdigest()
 
 
-def _labels(root, frozen, quality):
+def _label_days(root, frozen, quality):
     # v2 partitions are YYYYMM.csv. Bound memory to one month.
     for month in sorted({day[:7].replace("-", "") for day in frozen}):
         path = root / "labels" / f"{month}.csv"
         groups = defaultdict(dict)
+        liquidity = defaultdict(dict)
         if path.exists():
             for row in _csv(path):
                 day = row["signal_date"]
@@ -164,6 +168,10 @@ def _labels(root, frozen, quality):
                 )
                 if groups[day].setdefault(key, value) != value:
                     raise ValueError(f"Conflicting labels {day} {key}")
+                if status == "valid" and row.get("adv20"):
+                    amount = float(row["adv20"])
+                    if math.isfinite(amount) and amount > 0:
+                        liquidity[day].setdefault(key, amount)
                 if status != "valid":
                     quality["reasons"][row.get("reason") or status] += 1
         for day in frozen:
@@ -178,7 +186,13 @@ def _labels(root, frozen, quality):
                 )
                 continue
             valid = {k: v[2] for k, v in labels.items() if v[0] == "valid"}
-            yield day, valid, {k for k, v in labels.items() if v[0] == "valid" and v[1]}
+            targets = {k for k in valid if labels[k][1]}
+            yield day, valid, targets, liquidity[day]
+
+
+def _labels(root, frozen, quality):
+    for day, valid, targets, _ in _label_days(root, frozen, quality):
+        yield day, valid, targets
 
 
 def _day(day, lists, order, base, valid, targets, pool_return, cap):
@@ -329,29 +343,79 @@ def _comparison(rows, seed):
     }
 
 
-def _external(root, routes):
+def _route_diagnostics(path, aliases, valid):
+    pairs = {}
+    for row in _csv(path):
+        if row["side"] != "long":
+            continue
+        symbol = aliases.get(row["symbol"], row["symbol"])
+        value = valid.get(symbol)
+        if value is not None and math.isfinite(value):
+            pairs.setdefault(symbol, (row.get("score"), value))
+
+    scored = [(float(score), value) for score, value in pairs.values() if score]
+    scored = [(score, value) for score, value in scored if math.isfinite(score)]
+    return (*_correlations(scored), average(value for _, value in pairs.values()))
+
+
+def _correlations(pairs):
+    scores, returns = np.asarray(pairs, dtype=float).reshape(-1, 2).T
+    return (
+        safe_correlation(scores, returns),
+        safe_correlation(average_ranks(scores), average_ranks(returns)),
+    )
+
+
+def _pool_diagnostics(valid, symbols, liquidity, mean_return):
+    pairs = [
+        (liquidity[symbol], valid[symbol])
+        for symbol in sorted(symbols)
+        if symbol in liquidity and valid[symbol] is not None and math.isfinite(valid[symbol])
+    ]
+    return (*_correlations(pairs), mean_return)
+
+
+def _return_diagnostics(values):
+    returns = np.asarray([value for value in values if value is not None], dtype=float)
+    count = len(returns)
+    if not count:
+        return dict(
+            annual_return=None,
+            max_drawdown=None,
+            sharpe_ratio=None,
+            annual_volatility=None,
+            strategy_return_observations=0,
+        )
+    scale = 252 / 5
+    # Use daily-equivalent changes for the date-indexed diagnostic curve.
+    wealth = np.r_[1.0, np.cumprod(np.power(1 + returns, 1 / 5))]
+    volatility = float(returns.std(ddof=1)) if count > 1 else None
+    return dict(
+        annual_return=float(wealth[-1] ** (252 / count) - 1),
+        max_drawdown=float(np.min(wealth / np.maximum.accumulate(wealth) - 1)),
+        sharpe_ratio=float(returns.mean() / volatility * math.sqrt(scale)) if volatility else None,
+        annual_volatility=volatility * math.sqrt(scale) if volatility is not None else None,
+        strategy_return_observations=count,
+    )
+
+
+def _external(root, diagnostics, references, dataset_version):
     path = root / "factor_catalog.json"
-    entries = {f["name"]: f for f in _read(path)} if path.exists() else {}
+    versions = {row["name"]: row.get("version") for row in _read(path)} if path.exists() else {}
     result = {}
-    for name in routes:
-        f = entries.get(name, {})
-        metrics = f.get("metrics", {}).get("horizons", {}).get("5", {})
-        stats = f.get("backtests", {}).get("long", {}).get("stats", {})
-        account = root / "backtests" / name / "long" / "backtest.json"
-        if account.exists():
-            stats = _read(account)["stats"]
-        result[name] = {
-            "version": f.get("version"),
-            **{
-                key + suffix: metrics.get(key, {}).get(field)
-                for key in ("ic", "rank_ic")
-                for suffix, field in (("", "mean"), ("ir", "icir"))
-            },
-            **{
-                key: stats.get(key)
-                for key in ("annual_return", "max_drawdown", "sharpe_ratio", "annual_volatility")
-            },
-        }
+    for route, rows in {**references, **diagnostics}.items():
+        ic = ic_series_summary([row[0] for row in rows])
+        rank_ic = ic_series_summary([row[1] for row in rows])
+        result[route] = dict(
+            version=dataset_version if route in references else versions.get(route),
+            ic=ic["mean"],
+            icir=ic["icir"],
+            rank_ic=rank_ic["mean"],
+            rank_icir=rank_ic["icir"],
+            ic_days=ic["observations"],
+            rank_ic_days=rank_ic["observations"],
+            **_return_diagnostics(row[2] for row in rows),
+        )
     return result
 
 
@@ -403,7 +467,7 @@ def compute(
             "fixed": "无共同满额日或当日无达标股票",
             "intervals": "少于20个有效观测",
             "windows": "少于252个成熟日或无有效分母",
-            "external": "原运行未提供对应因子或账户统计",
+            "external": "缺少有效收益或有效分数，或相关性分母为零",
             "manifest": "原运行未记录",
         },
         labels=Counter(),
@@ -417,8 +481,22 @@ def compute(
             if row.get("signal_date") in frozen and row.get("rejected_reasons"):
                 quality["rejects"].update(json.loads(row["rejected_reasons"]))
     daily = {name: [] for name in combinations}
-    for day, valid, targets in _labels(dataset, frozen, quality):
+    aliases = data.get("symbol_aliases", {})
+    diagnostics = {route: [] for route in routes}
+    references = {"standard_dataset_all": [], "standard_dataset_hits": []}
+    for day, valid, targets, liquidity in _label_days(dataset, frozen, quality):
         pool_return = average(valid.values())
+        hit_return = average(valid[symbol] for symbol in sorted(targets))
+        references["standard_dataset_all"].append(
+            _pool_diagnostics(valid, valid, liquidity, pool_return)
+        )
+        references["standard_dataset_hits"].append(
+            _pool_diagnostics(valid, targets, liquidity, hit_return)
+        )
+        day_key = day.replace("-", "")
+        for route in routes:
+            path = root / "holdings" / route / f"{day_key}.csv"
+            diagnostics[route].append(_route_diagnostics(path, aliases, valid))
         for name, order in combinations.items():
             daily[name].append(
                 _day(day, frozen[day], order, base, valid, targets, pool_return, cap)
@@ -484,6 +562,7 @@ def compute(
     info["evaluation_id"] = hashlib.sha256(json.dumps(info, sort_keys=True).encode()).hexdigest()[
         :20
     ]
+    external = _external(root, diagnostics, references, data["dataset_version"])
     report = dict(
         **info,
         quality=quality,
@@ -491,7 +570,8 @@ def compute(
         summaries=summaries,
         comparisons=comparisons,
         annual=annual,
-        external=_external(root, routes),
+        standard_dataset_ic_score="adv20",
+        external=external,
     )
 
     payload = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)

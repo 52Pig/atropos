@@ -220,3 +220,20 @@ r24_word2vec_trigger_family
 ## 9. 当前决定
 
 Word2Vec 文件可以作为研究阶段的直接输入，不需要在 Atropos 内重新训练。当前先完成适配器设计、十类 trigger 的无标签审计和 P0 trigger 候选生成。未完成时间切分和输入审计前，不标记为 published，不接入正式生产召回池。
+
+## 10. 龙头事件探索
+
+The `leader_event` trigger is registered with frozen parameters for the next
+unlabelled audit. It requires a T-1 limit-up close, amount at least 1.5 times
+the T-21..T-2 median, positive T-3..T-1 adjusted return, no more than two
+limit-up closes in that 20-session window, and top-quintile return and amount
+within the PIT sector. The daily seed basket is capped at 20 symbols.
+
+The adapter includes exploratory `consensus` aggregation, which requires cosine
+support from at least two valid seeds. The 2021-2025 pilot used historical
+industry membership intervals and mean aggregation in a research runner.
+Coverage of the full industry universe and equivalence to the adapter remain
+unverified. The pilot produced candidates on 33 of 1,207 mature dates. Against
+the six published routes at B=500, its random hit advantage was -0.003 per day
+(95% CI [-0.078, 0.071]) and random F1 advantage was -0.021 percentage points.
+The consensus variant remains unevaluated. Keep R-24 exploratory.

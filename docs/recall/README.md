@@ -10,7 +10,7 @@
 |---|---|---|
 | [一期](STRATEGY_DEMAND_POOL.md) | 从行情、成交、行业、基本面和事件提出假设 | R-01 至 R-24 |
 | [二期](STRATEGY_DEMAND_POOL_PHASE_2.md) | 股票关联关系挖掘 | R-24 |
-| [三期](STRATEGY_DEMAND_POOL_PHASE_3.md) | 从历史达标事件和已有组合遗漏的股票中寻找规律 | N-01 至 N-08 |
+| [三期](STRATEGY_DEMAND_POOL_PHASE_3.md) | 从日频量价因子、历史达标事件和已有组合遗漏中寻找补充召回 | N-01 至 N-11；N-09 至 N-11 优先 |
 | [四期](STRATEGY_DEMAND_POOL_PHASE_4.md) | 研究达标路径、交易制度、跨市场信息与召回名额分配 | T-01 至 T-15 |
 | [五期](STRATEGY_DEMAND_POOL_PHASE_5.md) | 研究多路信号关系、状态变化、交易行为与组合决策 | F-01 至 F-13 |
 | [六期](STRATEGY_DEMAND_POOL_PHASE_6.md) | 复原用户分享的 A 股策略简称、定义和回测口径 | U-01 至 U-09 |

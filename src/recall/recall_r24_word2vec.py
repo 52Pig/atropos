@@ -22,6 +22,8 @@ ROUTE_NAME = "r24_word2vec"
 ROUTE_VERSION = "0.1.0"
 P0_TRIGGERS = (
     "limit_up_close",
+    "leader_event",
+    "leader_event_global",
     "persistent_strength",
     "abnormal_amount",
     "volume_breakout",
@@ -92,8 +94,8 @@ class R24Word2Vec(Factor):
             raise ValueError(f"Unsupported R-24 P0 trigger: {trigger_version}")
         if candidate_limit <= 0:
             raise ValueError("candidate_limit must be positive")
-        if aggregation not in {"mean", "single_seed"}:
-            raise ValueError("aggregation must be mean or single_seed")
+        if aggregation not in {"mean", "single_seed", "consensus"}:
+            raise ValueError("aggregation must be mean, single_seed, or consensus")
         self.vector_path = Path(vector_path).resolve()
         self.trigger_version = trigger_version
         self.candidate_limit = candidate_limit
@@ -324,6 +326,10 @@ class R24Word2Vec(Factor):
             valid[symbol] = items
         if self.trigger_version == "limit_up_close":
             selected = self._limit_up(valid, prior, data_source)
+        elif self.trigger_version == "leader_event":
+            selected = self._leader_event(valid, prior, data_source, require_sector=True)
+        elif self.trigger_version == "leader_event_global":
+            selected = self._leader_event(valid, prior, data_source, require_sector=False)
         elif self.trigger_version == "persistent_strength":
             selected = self._persistent(valid, prior, data_source)
         elif self.trigger_version == "abnormal_amount":
@@ -351,6 +357,60 @@ class R24Word2Vec(Factor):
                 }
             )
         return sorted(selected), diagnostics
+
+    def _leader_event(
+        self,
+        rows: dict[str, list[Bar]],
+        prior: DateType,
+        data_source: Any,
+        *,
+        require_sector: bool,
+    ) -> list[str]:
+        """Select a small, quality-filtered T-1 limit-up seed basket."""
+        records = {}
+        for symbol, items in rows.items():
+            if len(items) < 21 or data_source.get_is_st(symbol, prior):
+                continue
+            current = items[-1]
+            reference = current.prev_close or items[-2].close
+            if reference <= 0 or current.close != _limit_price(reference, symbol, 1):
+                continue
+            baseline_amount = [item.amount for item in items[-21:-1] if item.amount > 0]
+            if len(baseline_amount) < 15:
+                continue
+            amount_ratio = current.amount / float(np.median(baseline_amount))
+            if amount_ratio < 1.5:
+                continue
+            recent = [_adjusted_close(item) for item in items[-4:]]
+            if any(value is None for value in recent) or recent[0] <= 0:
+                continue
+            three_day_return = recent[-1] / recent[0] - 1.0
+            if three_day_return <= 0:
+                continue
+            limit_count = sum(
+                item.close == _limit_price(item.prev_close or items[index - 1].close, symbol, 1)
+                for index, item in enumerate(items[-21:], start=len(items) - 21)
+                if index > 0 and (item.prev_close or items[index - 1].close) > 0
+            )
+            if limit_count > 2:
+                continue
+            sector = data_source.get_sector(symbol, prior) if require_sector else "_global"
+            if require_sector and not sector:
+                continue
+            records[symbol] = (sector, amount_ratio, three_day_return)
+        by_sector: dict[str, list[tuple[str, float, float]]] = {}
+        for symbol, (sector, amount_ratio, ret) in records.items():
+            by_sector.setdefault(sector, []).append((symbol, amount_ratio, ret))
+        ranked = []
+        for members in by_sector.values():
+            if len(members) < 5:
+                continue
+            ret_cut = np.quantile([item[2] for item in members], 0.8, method="higher")
+            amount_cut = np.quantile([item[1] for item in members], 0.8, method="higher")
+            for symbol, amount_ratio, ret in members:
+                if ret >= ret_cut and amount_ratio >= amount_cut:
+                    ranked.append((amount_ratio + ret, symbol))
+        return [symbol for _, symbol in sorted(ranked, reverse=True)[:20]]
 
     def _limit_up(self, rows: dict[str, list[Bar]], prior: DateType, data_source: Any) -> list[str]:
         selected = []
@@ -487,6 +547,22 @@ class R24Word2Vec(Factor):
                     for vector in query_vectors
                 )
                 for symbol in candidates
+            }
+        elif self.aggregation == "consensus":
+            scores = {
+                symbol: sum(
+                    float(np.dot(self._vector_for_symbol(symbol), vector) >= 0.55)
+                    for vector in query_vectors
+                )
+                for symbol in candidates
+            }
+            ordered = sorted(scores, key=lambda symbol: (-scores[symbol], symbol))
+            scores = {
+                symbol: float(
+                    max(np.dot(self._vector_for_symbol(symbol), vector) for vector in query_vectors)
+                )
+                for symbol in ordered
+                if scores[symbol] >= 2
             }
         else:
             query = np.sum(query_vectors, axis=0)
