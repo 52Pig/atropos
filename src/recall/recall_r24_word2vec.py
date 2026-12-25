@@ -211,6 +211,60 @@ class R24Word2Vec(Factor):
         }
         self._bar_cache_loaded = True
 
+    def _panel_limit_up(
+        self, universe: list[str], prior: DateType, data_source: Any
+    ) -> tuple[list[str], dict[str, Any]] | None:
+        source = data_source
+        while hasattr(source, "_source"):
+            source = source._source
+        if not hasattr(source, "_panel") or not hasattr(source, "_date_index"):
+            return None
+        prior_index = source._date_index.get(prior)
+        if prior_index is None or prior_index < 20:
+            return None
+        indices = [source._symbol_index.get(symbol) for symbol in universe]
+        valid_positions = [index for index, value in enumerate(indices) if value is not None]
+        if not valid_positions:
+            return [], {"trigger_date": prior.isoformat(), "rejection_reasons": {}}
+        symbol_indices = np.asarray([indices[index] for index in valid_positions], dtype=int)
+        symbols = [universe[index] for index in valid_positions]
+        window = np.asarray(source._panel[prior_index - 20 : prior_index + 1, symbol_indices, :])
+        complete = np.isfinite(window[:, :, 3]).all(axis=0)
+        active = np.isfinite(window[-1, :, 3]) & (window[-1, :, 4] > 0)
+        previous_close = window[-1, :, 7]
+        previous_close = np.where(np.isfinite(previous_close), previous_close, window[-2, :, 3])
+        ratios = np.asarray([_board_ratio(symbol) for symbol in symbols])
+        rebuilt = np.floor(previous_close * (1.0 + ratios) * 100.0 + 0.5) / 100.0
+        selected = []
+        rejection_reasons = {}
+        for position, symbol in enumerate(symbols):
+            if not complete[position]:
+                rejection_reasons[symbol] = "missing_or_extra_trading_session"
+                continue
+            if not active[position]:
+                rejection_reasons[symbol] = "suspended_on_trigger_date"
+                continue
+            if data_source.get_is_st(symbol, prior):
+                rejection_reasons[symbol] = "st_on_trigger_date"
+                continue
+            if (
+                math.isfinite(float(previous_close[position]))
+                and window[-1, position, 3] == rebuilt[position]
+            ):
+                selected.append(symbol)
+        return sorted(selected), {
+            "trigger_date": prior.isoformat(),
+            "trigger_count_raw": len(selected),
+            "trigger_count_with_vector": sum(
+                self._vector_for_symbol(symbol) is not None for symbol in selected
+            ),
+            "missing_trigger_symbols": [
+                symbol for symbol in selected if self._vector_for_symbol(symbol) is None
+            ],
+            "rejection_reasons": rejection_reasons,
+            "optimized_path": "memory_panel_vectorized",
+        }
+
     def _trigger_symbols(
         self, universe: list[str], signal_date: DateType, data_source: Any
     ) -> tuple[list[str], dict[str, Any]]:
@@ -229,6 +283,10 @@ class R24Word2Vec(Factor):
                 "reason": "incomplete_pit_trading_calendar",
                 "expected_session_count": len(expected_sessions),
             }
+        if self.trigger_version == "limit_up_close":
+            optimized = self._panel_limit_up(universe, prior, data_source)
+            if optimized is not None:
+                return optimized
         history_start = expected_sessions[0]
         self._ensure_bar_cache(universe, signal_date, data_source)
         bars = {
