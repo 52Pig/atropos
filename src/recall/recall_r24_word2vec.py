@@ -143,7 +143,7 @@ class R24Word2Vec(Factor):
             selected = self._volume_breakout(valid)
         else:
             selected = []
-        return sorted(selected), {
+        diagnostics = {
             "trigger_date": prior.isoformat(),
             "trigger_count_raw": len(selected),
             "trigger_count_with_vector": sum(symbol in self.vectors for symbol in selected),
@@ -151,6 +151,14 @@ class R24Word2Vec(Factor):
                 symbol for symbol in selected if symbol not in self.vectors
             ],
         }
+        if self.trigger_version == "theme_internal_strength":
+            diagnostics.update(
+                {
+                    "status": "data_blocked",
+                    "reason": "PIT theme membership is not exposed by the current DataSource interface",
+                }
+            )
+        return sorted(selected), diagnostics
 
     def _limit_up(self, rows: dict[str, list[Bar]], prior: DateType, data_source: Any) -> list[str]:
         selected = []
@@ -228,6 +236,9 @@ class R24Word2Vec(Factor):
 
     def compute(self, universe, date: DateType, data_source) -> dict[str, float]:
         trigger_symbols, diagnostics = self._trigger_symbols(list(universe), date, data_source)
+        if diagnostics.get("status") == "data_blocked":
+            self.last_diagnostics = diagnostics
+            return {}
         valid_triggers = [symbol for symbol in trigger_symbols if symbol in self.vectors]
         diagnostics.update(
             {
