@@ -298,7 +298,8 @@ def run(
     )
     report = f"""<!doctype html><meta charset='utf-8'><title>N-12 日期配对残差特征分析</title>
 <h1>现有召回漏选目标与漏选非目标</h1>
-<p>先在同一信号日内比较两组，再按当日股价、ADV20 和总市值做最近邻匹配。距离 caliper={caliper}，平均目标匹配覆盖率={summary["mean_target_match_coverage"]:.1%}。</p>
+<p>先在同一信号日内比较两组，再按当日股价、ADV20 和总市值做最近邻匹配。匹配允许有放回，同一漏选非目标可能被多个漏选目标复用。距离 caliper={caliper}，平均目标匹配覆盖率={summary["mean_target_match_coverage"]:.1%}，约 {1 - summary["mean_target_match_coverage"]:.1%} 的漏选目标未匹配。</p>
+<p>匹配尚未控制行业和证券状态，结论仅适用于可匹配样本。卡尺和特征组合须在下一阶段预先冻结。</p>
 <p>置信区间使用 {block_size} 个交易日循环区块 bootstrap。表中还提供日期配对 t 检验和 Holm 校正。特征筛选仍属探索性诊断，未形成正式策略。</p>
 <h2>同日配对差异</h2>{paired_table}
 <h2>匹配后的差异</h2>{matched_table}
