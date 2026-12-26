@@ -64,7 +64,94 @@ def _summary_rows(rows: list[dict[str, object]], keys: list[str]) -> list[dict[s
     return output
 
 
-def run(labels_root: Path, baseline_root: Path, output_root: Path, start: str, end: str) -> dict:
+def _enrich_market_features(
+    target_frame: pd.DataFrame,
+    market_root: Path,
+    fundamentals_root: Path,
+    start: str,
+    end: str,
+) -> pd.DataFrame:
+    target_frame = target_frame.copy()
+    target_frame["signal_date"] = pd.to_datetime(target_frame["signal_date"])
+    target_pairs = target_frame[["signal_date", "symbol"]].drop_duplicates()
+    feature_rows = []
+    for symbol in target_pairs["symbol"].unique():
+        path = market_root / f"{symbol}.csv"
+        if not path.exists():
+            continue
+        bars = pd.read_csv(path)
+        bars["date"] = pd.to_datetime(bars["date"])
+        bars = bars.sort_values("date")
+        bars = bars[
+            (bars["date"] >= pd.Timestamp(start) - pd.Timedelta(days=120)) & (bars["date"] <= end)
+        ]
+        if bars.empty:
+            continue
+        adj_close = bars["close"] * bars["adj_factor"]
+        returns = adj_close.pct_change()
+        bars["return_1d"] = returns
+        bars["return_5d"] = adj_close.pct_change(5)
+        bars["return_20d"] = adj_close.pct_change(20)
+        bars["volatility_20d"] = returns.rolling(20, min_periods=20).std()
+        bars["amplitude"] = (bars["high"] - bars["low"]) / bars["prev_close"].replace(0, pd.NA)
+        bars["close_location"] = (bars["close"] - bars["low"]) / (
+            bars["high"] - bars["low"]
+        ).replace(0, pd.NA)
+        baseline_amount = bars["amount"].shift(1).rolling(20, min_periods=20).median()
+        bars["amount_median_ratio_20d"] = bars["amount"] / baseline_amount.replace(0, pd.NA)
+        wanted_dates = set(target_pairs.loc[target_pairs["symbol"].eq(symbol), "signal_date"])
+        selected = bars[bars["date"].isin(wanted_dates)].copy()
+        selected["symbol"] = symbol
+        selected = selected.rename(columns={"date": "signal_date"})
+        feature_rows.append(
+            selected[
+                [
+                    "signal_date",
+                    "symbol",
+                    "return_1d",
+                    "return_5d",
+                    "return_20d",
+                    "volatility_20d",
+                    "amplitude",
+                    "close_location",
+                    "amount_median_ratio_20d",
+                ]
+            ]
+        )
+    features = pd.concat(feature_rows, ignore_index=True) if feature_rows else pd.DataFrame()
+    if features.empty:
+        return target_frame
+    target_frame = target_frame.merge(features, on=["signal_date", "symbol"], how="left")
+    fundamentals = []
+    for date in sorted(target_frame["signal_date"].dt.strftime("%Y%m%d").unique()):
+        path = fundamentals_root / f"{date}.csv"
+        if not path.exists():
+            continue
+        frame = pd.read_csv(path, usecols=["symbol", "date", "market_cap"])
+        frame["symbol"] = frame["symbol"].astype(str).str.zfill(6)
+        frame = frame[frame["symbol"].isin(set(target_frame["symbol"]))]
+        if not frame.empty:
+            fundamentals.append(frame)
+    if fundamentals:
+        market_caps = pd.concat(fundamentals, ignore_index=True)
+        market_caps["date"] = pd.to_datetime(market_caps["date"])
+        market_caps = market_caps.rename(columns={"date": "signal_date"})
+        target_frame = target_frame.merge(market_caps, on=["signal_date", "symbol"], how="left")
+        target_frame["market_cap_percentile"] = target_frame.groupby("signal_date")[
+            "market_cap"
+        ].rank(pct=True)
+    return target_frame
+
+
+def run(
+    labels_root: Path,
+    baseline_root: Path,
+    output_root: Path,
+    start: str,
+    end: str,
+    market_root: Path | None = None,
+    fundamentals_root: Path | None = None,
+) -> dict:
     route_data = _route_holdings(baseline_root)
     dates = sorted(set().union(*(set(data) for data in route_data.values())))
     dates = [date for date in dates if start <= date <= end]
@@ -141,7 +228,28 @@ def run(labels_root: Path, baseline_root: Path, output_root: Path, start: str, e
         target_feature_frame["signal_close"], errors="coerce"
     )
     target_feature_frame["adv20"] = pd.to_numeric(target_feature_frame["adv20"], errors="coerce")
+    if market_root and fundamentals_root:
+        target_feature_frame = _enrich_market_features(
+            target_feature_frame, market_root, fundamentals_root, start, end
+        )
     feature_summary = _summary_rows(target_feature_frame.to_dict("records"), ["target_group"])
+    detailed_features = [
+        "return_1d",
+        "return_5d",
+        "return_20d",
+        "volatility_20d",
+        "amplitude",
+        "close_location",
+        "amount_median_ratio_20d",
+        "market_cap",
+        "market_cap_percentile",
+    ]
+    available_features = [
+        column for column in detailed_features if column in target_feature_frame.columns
+    ]
+    feature_comparison = target_feature_frame.groupby("target_group")[available_features].agg(
+        ["count", "mean", "median"]
+    )
     daily_frame["year"] = daily_frame["signal_date"].str[:4]
     annual_daily = (
         daily_frame.groupby("year", as_index=False)
@@ -159,6 +267,10 @@ def run(labels_root: Path, baseline_root: Path, output_root: Path, start: str, e
     daily_frame.to_csv(output_root / "residual_daily.csv", index=False)
     residual_frame.to_csv(output_root / "residual_targets.csv", index=False)
     target_feature_frame.to_csv(output_root / "target_feature_rows.csv", index=False)
+    target_feature_frame.describe(include="all").transpose().to_csv(
+        output_root / "feature_describe.csv"
+    )
+    feature_comparison.to_csv(output_root / "feature_comparison.csv")
     overlap_frame.to_csv(output_root / "residual_route_overlap.csv", index=False)
     (output_root / "annual_residual.csv").write_text(
         pd.DataFrame(annual_daily).to_csv(index=False), encoding="utf-8"
@@ -227,7 +339,7 @@ def run(labels_root: Path, baseline_root: Path, output_root: Path, start: str, e
         )
         + "</table>"
     )
-    feature_table = pd.DataFrame(feature_summary).to_html(
+    feature_table = feature_comparison.to_html(
         index=False, float_format=lambda value: f"{value:.6g}"
     )
     report = f"""<!doctype html><meta charset='utf-8'><title>N-12 残差诊断</title>
@@ -248,10 +360,20 @@ def main() -> None:
     parser.add_argument("--output-root", type=Path, required=True)
     parser.add_argument("--start", default="2021-01-01")
     parser.add_argument("--end", default="2025-12-31")
+    parser.add_argument("--market-root", type=Path)
+    parser.add_argument("--fundamentals-root", type=Path)
     args = parser.parse_args()
     print(
         json.dumps(
-            run(args.labels_root, args.baseline_root, args.output_root, args.start, args.end),
+            run(
+                args.labels_root,
+                args.baseline_root,
+                args.output_root,
+                args.start,
+                args.end,
+                args.market_root,
+                args.fundamentals_root,
+            ),
             ensure_ascii=False,
             indent=2,
         )
