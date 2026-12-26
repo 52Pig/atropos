@@ -138,6 +138,19 @@ def _enrich_market_features(
         recent_amount = bars["amount"].shift(1).rolling(5, min_periods=5).median()
         prior_amount = bars["amount"].shift(6).rolling(20, min_periods=20).median()
         bars["recent_amount_trend"] = recent_amount / prior_amount.replace(0, pd.NA)
+        long_windows = (12, 144, 169, 288, 338, 576, 676)
+        long_ma_columns = []
+        for window in long_windows:
+            column = f"ma{window}"
+            bars[column] = adj_close.rolling(window, min_periods=window).mean()
+            bars[f"close_to_ma{window}"] = adj_close / bars[column] - 1
+            long_ma_columns.append(f"close_to_ma{window}")
+        bars["long_ma_alignment_count"] = sum(
+            (bars[column] > 0).astype("float64") for column in long_ma_columns
+        )
+        bars["ma12_above_ma144"] = bars["ma12"] / bars["ma144"] - 1
+        bars["ma144_above_ma288"] = bars["ma144"] / bars["ma288"] - 1
+        bars["ma288_above_ma576"] = bars["ma288"] / bars["ma576"] - 1
         bars["gap_open"] = bars["open"] / bars["prev_close"].replace(0, pd.NA) - 1
         bars["intraday_return"] = bars["close"] / bars["open"].replace(0, pd.NA) - 1
         wanted_dates = set(target_pairs.loc[target_pairs["symbol"].eq(symbol), "signal_date"])
@@ -175,6 +188,17 @@ def _enrich_market_features(
                     "drawdown_from_prior_high_20d",
                     "return_acceleration",
                     "recent_amount_trend",
+                    "close_to_ma12",
+                    "close_to_ma144",
+                    "close_to_ma169",
+                    "close_to_ma288",
+                    "close_to_ma338",
+                    "close_to_ma576",
+                    "close_to_ma676",
+                    "long_ma_alignment_count",
+                    "ma12_above_ma144",
+                    "ma144_above_ma288",
+                    "ma288_above_ma576",
                     "gap_open",
                     "intraday_return",
                 ]
@@ -354,6 +378,17 @@ def run(
         "drawdown_from_prior_high_20d",
         "return_acceleration",
         "recent_amount_trend",
+        "close_to_ma12",
+        "close_to_ma144",
+        "close_to_ma169",
+        "close_to_ma288",
+        "close_to_ma338",
+        "close_to_ma576",
+        "close_to_ma676",
+        "long_ma_alignment_count",
+        "ma12_above_ma144",
+        "ma144_above_ma288",
+        "ma288_above_ma576",
         "gap_open",
         "intraday_return",
         "market_cap",
