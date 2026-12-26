@@ -143,6 +143,7 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     metadata = json.loads(output_path.with_suffix(".json").read_text(encoding="utf-8"))
     assert metadata["run_id"] == "fixture-run"
     assert metadata["dataset_version"] == "v2"
+    assert "replace_actual_entrants" in metadata["random_f1_control"]
     reference = metadata["external"]["standard_dataset_all"]
     hits = metadata["external"]["standard_dataset_hits"]
     assert "标准数据集全股票池" in report
@@ -218,6 +219,7 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     assert "0.00050" in r22_report and "0.00150" in r22_report
     assert "total_mv unavailable" in r22_report
     assert "PIT timestamp is unverified" in r22_report
+
     metadata["run_id"] = "<script>alert(1)</script>"
     assert "&lt;script&gt;" in render(metadata)
     del metadata["summaries"]["baseline_only"]["micro_recall"]
@@ -276,3 +278,27 @@ def test_joint_budget_and_rolling():
     assert len(result["windows"]) == 1
     assert result["rolling_windows"] == 1
     assert result["rolling_positive_hit_window_fraction"] == 0
+
+
+def test_random_f1_uses_same_capacity_and_retained_baseline_candidates():
+    result = _day(
+        "2021-01-04",
+        {"baseline": ["000001", "000002"], "added": ["000003", "000001"]},
+        order=("baseline", "added"),
+        base=("baseline",),
+        valid={
+            "000001": 0.10,
+            "000002": 0.10,
+            "000003": -0.10,
+            "000004": 0.10,
+        },
+        targets={"000001", "000002", "000004"},
+        pool_return=0.0,
+        cap=2,
+    )
+
+    assert result["displaced"] == 1
+    assert result["random_sample_count"] == 1
+    assert result["random_expected_hits"] == pytest.approx(0.5)
+    assert result["random_expected_f1"] == pytest.approx(0.6)
+    assert result["random_f1_advantage"] == pytest.approx(-0.2)

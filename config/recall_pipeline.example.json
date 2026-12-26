@@ -119,6 +119,22 @@
         }
       },
       {
+        "script": "recall_n12_h1_range_expansion",
+        "name": "n12_h1_range_expansion",
+        "status": "published",
+        "version": "1.0.0",
+        "release": {
+          "released_at": "2026-12-26",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/n12_recall_residual_analysis.md#h1-股票池过滤修正后的复验"
+        },
+        "params": {
+          "top_k": 100,
+          "universe": "v2_aligned_pit",
+          "candidate_source": "baseline_catalog"
+        }
+      },
+      {
         "script": "recall_reversal",
         "name": "reversal_5",
         "status": "exploratory",

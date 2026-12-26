@@ -239,12 +239,13 @@ def _day(day, lists, order, base, valid, targets, pool_return, cap):
     count = len(eligible - prior)
     delta = ratio(new_hits - removed, p)
     random_metrics = _random_expansion_metrics(prior, new, targets, set(valid), p)
-    baseline_candidates = len(prior & valid.keys())
-    baseline_hits = len(prior & valid.keys() & targets)
-    random_candidates = baseline_candidates + random_metrics["random_sample_count"]
+    retained_baseline = prior - lost
+    retained_baseline_candidates = len(retained_baseline & valid.keys())
+    retained_baseline_hits = len(retained_baseline & valid.keys() & targets)
+    random_candidates = retained_baseline_candidates + random_metrics["random_sample_count"]
     random_f1 = None
     if random_metrics["random_expected_hits"] is not None:
-        random_hits = baseline_hits + random_metrics["random_expected_hits"]
+        random_hits = retained_baseline_hits + random_metrics["random_expected_hits"]
         random_f1 = ratio(2 * random_hits, random_candidates + p)
     result.update(
         added=len(new),
@@ -560,6 +561,10 @@ def compute(
             seed=seed,
             block=DEFAULT_BLOCK_LENGTH,
             iterations=DEFAULT_BOOTSTRAP_ITERATIONS,
+        ),
+        random_f1_control=(
+            "retain_baseline_candidates_not_displaced_by_the_route_and_replace_actual_entrants"
+            "_with_an_equal_count_random_draw_from_the_remaining_valid_pool"
         ),
     )
     info["evaluation_id"] = hashlib.sha256(json.dumps(info, sort_keys=True).encode()).hexdigest()[

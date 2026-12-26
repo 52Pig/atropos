@@ -342,7 +342,7 @@ def render(data):
 <section id="compare"><h2>01　通路对比</h2><p>日均 F1 先逐日计算再平均。均值调和 F1 使用日均 Precision 和日均 Recall，供历史对照。点击表头可排序。NA 表示无有效观测或分母为零。</p>{table(rows, MACRO)}
 <details><summary>微平均与累计分母</summary>{table(rows, MICRO)}<p>Precision = H/N　 Recall = H/P　 F1 = 2H/(N+P)　 Lift = Precision ÷ (P/M)</p></details></section>
 <section id="extra"><h2>02　新增候选质量</h2>{table(comp, NEW)}{table(comp, RANDOM)}
-<p>正、零、负按命中优势计日。区间采用 20 日移动区块重采样 2,000 次，少于 20 个观测时区间为 NA。pp 表示百分点。</p>
+<p>正、零、负按命中优势计日。随机 F1 保留未被挤出的基线候选，并用同样数量的随机候选替换实际新增名额，保证与 B=500 实际池具有相同有效候选数。区间采用 20 日移动区块重采样 2,000 次，少于 20 个观测时区间为 NA。pp 表示百分点。</p>
 {table(cis, "random_excess_recallobservations:有效日 random_excess_recalllower_95:调整下界~ random_excess_recallupper_95:调整上界~ random_f1_advantageobservations:F1有效日 random_f1_advantagelower_95:F1额外贡献下界~ random_f1_advantageupper_95:F1额外贡献上界~ fixed_deltaobservations:满额有效日 fixed_deltalower_95:替换下界~ fixed_deltaupper_95:替换上界~")}</section>
 <section id="capacity"><h2>03　容量与满额替换 · B={cap}</h2>{table(rows, QUALITY)}
 <p>每路 Top100，按名次轮询去重后截断。送评数量按冻结名单统计，未满额保留空位。有效候选仅含标签有效的股票。</p>
