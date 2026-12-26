@@ -92,6 +92,7 @@ def _enrich_market_features(
         bars["return_1d"] = returns
         bars["return_5d"] = adj_close.pct_change(5)
         bars["return_20d"] = adj_close.pct_change(20)
+        bars["return_60d"] = adj_close.pct_change(60)
         bars["volatility_20d"] = returns.rolling(20, min_periods=20).std()
         bars["amplitude"] = (bars["high"] - bars["low"]) / bars["prev_close"].replace(0, pd.NA)
         bars["close_location"] = (bars["close"] - bars["low"]) / (
@@ -99,6 +100,14 @@ def _enrich_market_features(
         ).replace(0, pd.NA)
         baseline_amount = bars["amount"].shift(1).rolling(20, min_periods=20).median()
         bars["amount_median_ratio_20d"] = bars["amount"] / baseline_amount.replace(0, pd.NA)
+        baseline_volume = bars["volume"].shift(1).rolling(20, min_periods=20).median()
+        bars["volume_median_ratio_20d"] = bars["volume"] / baseline_volume.replace(0, pd.NA)
+        prior_high = bars["high"].shift(1).rolling(20, min_periods=20).max()
+        prior_low = bars["low"].shift(1).rolling(20, min_periods=20).min()
+        bars["distance_to_prior_high_20d"] = bars["close"] / prior_high - 1
+        bars["distance_to_prior_low_20d"] = bars["close"] / prior_low - 1
+        bars["gap_open"] = bars["open"] / bars["prev_close"].replace(0, pd.NA) - 1
+        bars["intraday_return"] = bars["close"] / bars["open"].replace(0, pd.NA) - 1
         wanted_dates = set(target_pairs.loc[target_pairs["symbol"].eq(symbol), "signal_date"])
         selected = bars[bars["date"].isin(wanted_dates)].copy()
         selected["symbol"] = symbol
@@ -111,10 +120,16 @@ def _enrich_market_features(
                     "return_1d",
                     "return_5d",
                     "return_20d",
+                    "return_60d",
                     "volatility_20d",
                     "amplitude",
                     "close_location",
                     "amount_median_ratio_20d",
+                    "volume_median_ratio_20d",
+                    "distance_to_prior_high_20d",
+                    "distance_to_prior_low_20d",
+                    "gap_open",
+                    "intraday_return",
                 ]
             ]
         )
@@ -269,10 +284,16 @@ def run(
         "return_1d",
         "return_5d",
         "return_20d",
+        "return_60d",
         "volatility_20d",
         "amplitude",
         "close_location",
         "amount_median_ratio_20d",
+        "volume_median_ratio_20d",
+        "distance_to_prior_high_20d",
+        "distance_to_prior_low_20d",
+        "gap_open",
+        "intraday_return",
         "market_cap",
         "market_cap_percentile",
     ]
