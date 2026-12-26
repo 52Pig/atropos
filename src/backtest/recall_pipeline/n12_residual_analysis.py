@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 from collections import defaultdict
@@ -247,6 +248,7 @@ def run(
     daily: list[dict[str, object]] = []
     group_daily: list[dict[str, object]] = []
     four_group_samples: list[pd.DataFrame] = []
+    sampling_rows: list[dict[str, object]] = []
     target_rows: list[dict[str, object]] = []
     target_feature_rows: list[dict[str, object]] = []
     overlap_rows: list[dict[str, object]] = []
@@ -275,15 +277,32 @@ def run(
                 "residual_non_target": residual_non_target,
             }
             for group_name, group_frame in group_frames.items():
+                seed = int(
+                    hashlib.sha256(f"{date}|{group_name}".encode("utf-8")).hexdigest()[:8],
+                    16,
+                )
+                sample_size = min(200, len(group_frame))
                 sample = (
                     group_frame[
                         ["signal_date", "symbol", "forward_return_5d", "signal_close", "adv20"]
                     ]
-                    .head(200)
+                    .sample(n=sample_size, random_state=seed)
                     .copy()
                 )
                 sample["target_group"] = group_name
                 four_group_samples.append(sample)
+                sampling_rows.append(
+                    {
+                        "signal_date": date,
+                        "target_group": group_name,
+                        "population_rows": int(len(group_frame)),
+                        "sampled_rows": int(sample_size),
+                        "sampling_rate": float(sample_size / len(group_frame))
+                        if len(group_frame)
+                        else None,
+                        "sample_seed": seed,
+                    }
+                )
             group_daily.append(
                 {
                     "signal_date": date,
@@ -324,6 +343,7 @@ def run(
     daily_frame = pd.DataFrame(daily).sort_values("signal_date")
     group_daily_frame = pd.DataFrame(group_daily).sort_values("signal_date")
     four_group_frame = pd.concat(four_group_samples, ignore_index=True)
+    sampling_frame = pd.DataFrame(sampling_rows)
     residual_frame = pd.DataFrame(target_rows)
     overlap_frame = pd.DataFrame(overlap_rows)
     if residual_frame.empty:
@@ -483,6 +503,16 @@ def run(
     pd.DataFrame(four_group_summary).to_csv(
         output_root / "four_group_feature_summary.csv", index=False
     )
+    sampling_frame.to_csv(output_root / "four_group_sampling_daily.csv", index=False)
+    sampling_summary = sampling_frame.groupby("target_group", as_index=False).agg(
+        population_rows=("population_rows", "sum"),
+        sampled_rows=("sampled_rows", "sum"),
+        days=("signal_date", "nunique"),
+    )
+    sampling_summary["sampling_rate"] = (
+        sampling_summary["sampled_rows"] / sampling_summary["population_rows"]
+    )
+    sampling_summary.to_csv(output_root / "four_group_sampling_summary.csv", index=False)
     residual_frame.to_csv(output_root / "residual_targets.csv", index=False)
     target_feature_frame.to_csv(output_root / "target_feature_rows.csv", index=False)
     target_feature_frame.describe(include="all").transpose().to_csv(
@@ -537,6 +567,11 @@ def run(
                 "period": {"start": start, "end": end},
                 "label_assisted_diagnostic": True,
                 "candidate_generation": False,
+                "four_group_sampling": {
+                    "method": "stratified by signal_date and group, deterministic SHA-256-derived seed",
+                    "maximum_per_date_group": 200,
+                    "summary": sampling_summary.to_dict("records"),
+                },
                 "summary": summary,
             },
             ensure_ascii=False,
@@ -569,6 +604,9 @@ def run(
     four_group_feature_table = four_group_feature_comparison.to_html(
         index=False, float_format=lambda value: f"{value:.6g}"
     )
+    sampling_table = sampling_summary.to_html(
+        index=False, float_format=lambda value: f"{value:.6g}"
+    )
     findings_html = (
         "<ol>"
         + "".join(
@@ -583,6 +621,7 @@ def run(
 <p>这里的“漏选目标”是未来按 v2 达标、但 T 日没有进入六路正式召回池的股票。它不是模型残差，也不是收益残差。本报告是标签辅助诊断，不是候选策略回测。基线候选先冻结，再关联 v2 标签。</p>{table}
 <h2>目标组特征摘要</h2>{feature_table}
 <h2>四组样本特征对照</h2>{four_group_feature_table}
+<h2>四组抽样覆盖</h2>{sampling_table}
 <h2>编号化特征发现</h2>{findings_html}
 <h2>年度残差</h2><pre>{html.escape(pd.DataFrame(annual_daily).to_string(index=False))}</pre>
 <h2>基线通路覆盖</h2><pre>{html.escape(pd.DataFrame(summary["route_overlap"]).to_string(index=False))}</pre>
