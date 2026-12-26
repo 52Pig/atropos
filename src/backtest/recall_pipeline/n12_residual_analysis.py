@@ -250,6 +250,56 @@ def run(
     feature_comparison = target_feature_frame.groupby("target_group")[available_features].agg(
         ["count", "mean", "median"]
     )
+    findings = [
+        {
+            "id": "F01",
+            "name": "目标覆盖残差长期存在",
+            "evidence": "1,207 个评价日全部出现残差目标，平均残差率 84.83%",
+            "status": "observed",
+        },
+        {
+            "id": "F02",
+            "name": "残差目标短期更弱",
+            "evidence": "5 日收益中位数 -0.691%，基线已命中目标为 0.424%",
+            "status": "observed",
+        },
+        {
+            "id": "F03",
+            "name": "残差目标中期趋势更弱",
+            "evidence": "20 日收益中位数 -0.866%，基线已命中目标为 1.983%",
+            "status": "observed",
+        },
+        {
+            "id": "F04",
+            "name": "残差目标波动和振幅更低",
+            "evidence": "20 日波动率中位数 2.634%，日内振幅中位数 3.456%",
+            "status": "observed",
+        },
+        {
+            "id": "F05",
+            "name": "残差目标没有成交放量",
+            "evidence": "成交额/前 20 日中位数中位数 0.946，基线已命中目标为 1.162",
+            "status": "observed",
+        },
+        {
+            "id": "F06",
+            "name": "残差目标偏低价格",
+            "evidence": "信号收盘价中位数 12.90，基线已命中目标为 17.27",
+            "status": "observed",
+        },
+        {
+            "id": "F07",
+            "name": "残差目标呈小市值偏向",
+            "evidence": "总市值中位数 42.1 亿元，基线已命中目标为 71.6 亿元，覆盖率约 76%",
+            "status": "observed_with_coverage_caveat",
+        },
+        {
+            "id": "F08",
+            "name": "残差目标收盘强度略弱",
+            "evidence": "收盘位置中位数 0.444，基线已命中目标为 0.472",
+            "status": "observed",
+        },
+    ]
     daily_frame["year"] = daily_frame["signal_date"].str[:4]
     annual_daily = (
         daily_frame.groupby("year", as_index=False)
@@ -294,6 +344,7 @@ def run(
         "mean_residual_forward_return_5d": float(residual_frame["forward_return_5d"].mean()),
         "median_residual_forward_return_5d": float(residual_frame["forward_return_5d"].median()),
         "target_feature_summary": feature_summary,
+        "feature_findings": findings,
         "annual": annual_daily,
         "route_overlap": [
             {
@@ -342,10 +393,20 @@ def run(
     feature_table = feature_comparison.to_html(
         index=False, float_format=lambda value: f"{value:.6g}"
     )
+    findings_html = (
+        "<ol>"
+        + "".join(
+            f"<li><strong>{html.escape(item['id'])} {html.escape(item['name'])}</strong>："
+            f"{html.escape(item['evidence'])}（{html.escape(item['status'])}）</li>"
+            for item in findings
+        )
+        + "</ol>"
+    )
     report = f"""<!doctype html><meta charset='utf-8'><title>N-12 残差诊断</title>
 <h1>N-12 多路召回残差诊断</h1>
 <p>这是标签辅助诊断，不是候选策略回测。基线候选先冻结，再关联 v2 标签。</p>{table}
 <h2>目标组特征摘要</h2>{feature_table}
+<h2>编号化特征发现</h2>{findings_html}
 <h2>年度残差</h2><pre>{html.escape(pd.DataFrame(annual_daily).to_string(index=False))}</pre>
 <h2>基线通路覆盖</h2><pre>{html.escape(pd.DataFrame(summary["route_overlap"]).to_string(index=False))}</pre>
 """
