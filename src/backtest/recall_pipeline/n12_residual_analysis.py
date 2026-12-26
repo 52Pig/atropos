@@ -159,6 +159,8 @@ def run(
         raise ValueError("no baseline dates in requested period")
 
     daily: list[dict[str, object]] = []
+    group_daily: list[dict[str, object]] = []
+    four_group_samples: list[pd.DataFrame] = []
     target_rows: list[dict[str, object]] = []
     target_feature_rows: list[dict[str, object]] = []
     overlap_rows: list[dict[str, object]] = []
@@ -177,6 +179,34 @@ def run(
             targets = day.loc[day["recall_target"].str.lower().eq("true")].copy()
             residual = targets[~targets["symbol"].isin(baseline)].copy()
             recalled = targets[targets["symbol"].isin(baseline)].copy()
+            residual_non_target = day[
+                ~day["symbol"].isin(baseline) & ~day["recall_target"].str.lower().eq("true")
+            ]
+            group_frames = {
+                "full_evaluation_pool": day,
+                "baseline_recalled_target": recalled,
+                "residual_target": residual,
+                "residual_non_target": residual_non_target,
+            }
+            for group_name, group_frame in group_frames.items():
+                sample = (
+                    group_frame[
+                        ["signal_date", "symbol", "forward_return_5d", "signal_close", "adv20"]
+                    ]
+                    .head(200)
+                    .copy()
+                )
+                sample["target_group"] = group_name
+                four_group_samples.append(sample)
+            group_daily.append(
+                {
+                    "signal_date": date,
+                    "full_evaluation_pool": int(len(day)),
+                    "baseline_recalled_target": int(len(recalled)),
+                    "residual_target": int(len(residual)),
+                    "residual_non_target": int(len(residual_non_target)),
+                }
+            )
             recalled["target_group"] = "baseline_recalled_target"
             residual["target_group"] = "residual_target"
             target_feature_rows.extend(recalled.to_dict("records"))
@@ -206,6 +236,8 @@ def run(
                 )
 
     daily_frame = pd.DataFrame(daily).sort_values("signal_date")
+    group_daily_frame = pd.DataFrame(group_daily).sort_values("signal_date")
+    four_group_frame = pd.concat(four_group_samples, ignore_index=True)
     residual_frame = pd.DataFrame(target_rows)
     overlap_frame = pd.DataFrame(overlap_rows)
     if residual_frame.empty:
@@ -315,6 +347,12 @@ def run(
 
     output_root.mkdir(parents=True, exist_ok=True)
     daily_frame.to_csv(output_root / "residual_daily.csv", index=False)
+    group_daily_frame.to_csv(output_root / "four_group_daily.csv", index=False)
+    four_group_frame.to_csv(output_root / "four_group_feature_sample.csv", index=False)
+    four_group_summary = _summary_rows(four_group_frame.to_dict("records"), ["target_group"])
+    pd.DataFrame(four_group_summary).to_csv(
+        output_root / "four_group_feature_summary.csv", index=False
+    )
     residual_frame.to_csv(output_root / "residual_targets.csv", index=False)
     target_feature_frame.to_csv(output_root / "target_feature_rows.csv", index=False)
     target_feature_frame.describe(include="all").transpose().to_csv(
@@ -344,6 +382,7 @@ def run(
         "mean_residual_forward_return_5d": float(residual_frame["forward_return_5d"].mean()),
         "median_residual_forward_return_5d": float(residual_frame["forward_return_5d"].median()),
         "target_feature_summary": feature_summary,
+        "four_group_feature_summary": four_group_summary,
         "feature_findings": findings,
         "annual": annual_daily,
         "route_overlap": [
