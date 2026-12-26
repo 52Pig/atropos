@@ -339,6 +339,18 @@ def run(
     feature_comparison = target_feature_frame.groupby("target_group")[available_features].agg(
         ["count", "mean", "median"]
     )
+    if market_root and fundamentals_root:
+        four_group_feature_frame = _enrich_market_features(
+            four_group_frame, market_root, fundamentals_root, start, end
+        )
+    else:
+        four_group_feature_frame = four_group_frame
+    four_group_available_features = [
+        column for column in available_features if column in four_group_feature_frame.columns
+    ]
+    four_group_feature_comparison = four_group_feature_frame.groupby("target_group")[
+        four_group_available_features
+    ].agg(["count", "mean", "median"])
     findings = [
         {
             "id": "F01",
@@ -416,6 +428,10 @@ def run(
         output_root / "feature_describe.csv"
     )
     feature_comparison.to_csv(output_root / "feature_comparison.csv")
+    four_group_feature_frame.to_csv(
+        output_root / "four_group_feature_sample_enriched.csv", index=False
+    )
+    four_group_feature_comparison.to_csv(output_root / "four_group_feature_comparison.csv")
     overlap_frame.to_csv(output_root / "residual_route_overlap.csv", index=False)
     (output_root / "annual_residual.csv").write_text(
         pd.DataFrame(annual_daily).to_csv(index=False), encoding="utf-8"
