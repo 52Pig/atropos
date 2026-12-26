@@ -124,6 +124,20 @@ def _enrich_market_features(
         bars["small_range_days_10d"] = (bars["amplitude"] < 0.03).rolling(10, min_periods=10).sum()
         bars["volatility_10d"] = returns.rolling(10, min_periods=10).std()
         bars["compression_ratio_10_20"] = bars["volatility_10d"] / bars["volatility_20d"]
+        bars["positive_days_10d"] = (returns > 0).rolling(10, min_periods=10).sum()
+        bars["positive_days_20d"] = (returns > 0).rolling(20, min_periods=20).sum()
+        rolling_high_20 = bars["high"].shift(1).rolling(20, min_periods=20).max()
+        bars["days_since_prior_high_20d"] = (
+            (bars["close"] < rolling_high_20).rolling(20, min_periods=20).sum()
+        )
+        rolling_peak_20 = adj_close.shift(1).rolling(20, min_periods=20).max()
+        bars["drawdown_from_prior_high_20d"] = (
+            bars["close"] * bars["adj_factor"] / rolling_peak_20 - 1
+        )
+        bars["return_acceleration"] = bars["return_5d"] - bars["return_20d"] / 4
+        recent_amount = bars["amount"].shift(1).rolling(5, min_periods=5).median()
+        prior_amount = bars["amount"].shift(6).rolling(20, min_periods=20).median()
+        bars["recent_amount_trend"] = recent_amount / prior_amount.replace(0, pd.NA)
         bars["gap_open"] = bars["open"] / bars["prev_close"].replace(0, pd.NA) - 1
         bars["intraday_return"] = bars["close"] / bars["open"].replace(0, pd.NA) - 1
         wanted_dates = set(target_pairs.loc[target_pairs["symbol"].eq(symbol), "signal_date"])
@@ -155,6 +169,12 @@ def _enrich_market_features(
                     "lower_shadow_ratio",
                     "small_range_days_10d",
                     "compression_ratio_10_20",
+                    "positive_days_10d",
+                    "positive_days_20d",
+                    "days_since_prior_high_20d",
+                    "drawdown_from_prior_high_20d",
+                    "return_acceleration",
+                    "recent_amount_trend",
                     "gap_open",
                     "intraday_return",
                 ]
@@ -328,6 +348,12 @@ def run(
         "lower_shadow_ratio",
         "small_range_days_10d",
         "compression_ratio_10_20",
+        "positive_days_10d",
+        "positive_days_20d",
+        "days_since_prior_high_20d",
+        "drawdown_from_prior_high_20d",
+        "return_acceleration",
+        "recent_amount_trend",
         "gap_open",
         "intraday_return",
         "market_cap",
