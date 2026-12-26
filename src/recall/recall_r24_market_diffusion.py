@@ -299,9 +299,7 @@ class R24MarketDiffusion(Factor):
                 prior_median = float(np.median([features[s]["prior_r1"] for s in names]))
                 recent_breadth = float(np.mean([features[s]["breadth_5_member"] for s in names]))
                 prior_breadth = float(np.mean([features[s]["breadth_20_member"] for s in names]))
-                sector_amount_ratio = float(
-                    np.median([features[s]["amount_ratio"] for s in names])
-                )
+                sector_amount_ratio = float(np.median([features[s]["amount_ratio"] for s in names]))
                 sector_daily = np.asarray(
                     [features[s].get("daily_returns", []) for s in names], dtype=float
                 )
@@ -318,7 +316,7 @@ class R24MarketDiffusion(Factor):
                         sector_median_3d=median3,
                         sector_median_r1=median_r1,
                         sector_prior_median_r1=prior_median,
-                        relative_strength= row["r1"] - median_r1,
+                        relative_strength=row["r1"] - median_r1,
                         prior_relative_strength=row["prior_r1"] - prior_median,
                         sector_recent_breadth=recent_breadth,
                         sector_prior_breadth=prior_breadth,
@@ -380,7 +378,8 @@ class R24MarketDiffusion(Factor):
                     acceleration = (
                         sample.get("sector_prior_breadth", 1) <= p["start_prior_breadth_max"]
                         and sample.get("sector_recent_breadth", 0) >= p["start_recent_breadth_min"]
-                        and sample.get("sector_breadth_acceleration", 0) >= p["start_breadth_delta_min"]
+                        and sample.get("sector_breadth_acceleration", 0)
+                        >= p["start_breadth_delta_min"]
                         and sample.get("sector_breakout", False)
                         and sample.get("sector_amount_ratio", 0) >= p["start_sector_amount_ratio"]
                     )
@@ -388,11 +387,16 @@ class R24MarketDiffusion(Factor):
                     acceleration = bool(sample.get("sector_breakout", False))
                 elif self.trigger == "leader_strength_relative_turn":
                     acceleration = sample.get("sector_median_3d", -1) > 0
-                elif self.trigger in {"pure_industry_start", "pure_industry_start_relative_turn", "pure_high_confidence_replacement"}:
+                elif self.trigger in {
+                    "pure_industry_start",
+                    "pure_industry_start_relative_turn",
+                    "pure_high_confidence_replacement",
+                }:
                     acceleration = (
                         sample.get("sector_prior_breadth", 1) <= p["pure_prior_breadth_max"]
                         and sample.get("sector_recent_breadth", 0) >= p["pure_recent_breadth_min"]
-                        and sample.get("sector_breadth_acceleration", 0) >= p["pure_breadth_delta_min"]
+                        and sample.get("sector_breadth_acceleration", 0)
+                        >= p["pure_breadth_delta_min"]
                         and sample.get("sector_median_3d", -1) > 0
                     )
                 elif self.trigger in {"pure_relative_turn", "pure_volume_confirmation"}:
@@ -400,18 +404,23 @@ class R24MarketDiffusion(Factor):
                 if not acceleration:
                     continue
                 leaders = [
-                    s for s in names
+                    s
+                    for s in names
                     if features[s]["r1"] >= p["strong_return"]
                     and features[s]["r3"] > p["acceleration_min_median_3d"]
                 ]
                 if len(leaders) < p["min_strong_members"]:
                     continue
-                ordered = sorted(leaders, key=lambda s: (-features[s]["r1"], -features[s]["amount"], s))
+                ordered = sorted(
+                    leaders, key=lambda s: (-features[s]["r1"], -features[s]["amount"], s)
+                )
                 active[sector] = ordered[: p["industry_seed_limit"]]
             seeds = [s for sector in sorted(active) for s in active[sector]]
             if self.trigger == "industry_diffusion_acceleration":
                 pool = {
-                    s: features[s]["sector_breadth_delta"] + features[s]["sector_median_3d"] - features[s]["r3"]
+                    s: features[s]["sector_breadth_delta"]
+                    + features[s]["sector_median_3d"]
+                    - features[s]["r3"]
                     for s in features
                     if features[s]["sector"] in active
                     and s not in seeds
@@ -429,14 +438,24 @@ class R24MarketDiffusion(Factor):
                         lagging = (
                             p["lag_min_return_1d"] <= row["r1"] <= p["lag_max_return_1d"]
                             and row["r3"] <= p["lag_max_return_3d"]
-                            and row["relative_strength"] - row["prior_relative_strength"] >= p["lag_min_relative_improvement"]
+                            and row["relative_strength"] - row["prior_relative_strength"]
+                            >= p["lag_min_relative_improvement"]
                             and lagging
                         )
                     if not lagging:
                         continue
-                    if self.trigger in {"leader_follower_separation", "leader_strength_relative_turn", "pure_relative_turn"}:
+                    if self.trigger in {
+                        "leader_follower_separation",
+                        "leader_strength_relative_turn",
+                        "pure_relative_turn",
+                    }:
                         if row["amount_ratio"] >= p["lag_min_amount_ratio"]:
-                            if self.trigger != "pure_relative_turn" or row["relative_strength"] <= 0 and row["relative_strength"] - row["prior_relative_strength"] >= p["pure_relative_improvement"]:
+                            if (
+                                self.trigger != "pure_relative_turn"
+                                or row["relative_strength"] <= 0
+                                and row["relative_strength"] - row["prior_relative_strength"]
+                                >= p["pure_relative_improvement"]
+                            ):
                                 pool[s] = row["relative_strength"] - row["prior_relative_strength"]
                     elif self.trigger == "pure_industry_start":
                         if row["relative_strength"] <= 0:
@@ -444,13 +463,19 @@ class R24MarketDiffusion(Factor):
                     elif self.trigger == "pure_industry_start_relative_turn":
                         if (
                             row["relative_strength"] <= 0
-                            and row["relative_strength"] - row["prior_relative_strength"] >= p["pure_relative_improvement"]
+                            and row["relative_strength"] - row["prior_relative_strength"]
+                            >= p["pure_relative_improvement"]
                         ):
-                            pool[s] = row["relative_strength"] - row["prior_relative_strength"] + row["sector_breadth_acceleration"]
+                            pool[s] = (
+                                row["relative_strength"]
+                                - row["prior_relative_strength"]
+                                + row["sector_breadth_acceleration"]
+                            )
                     elif self.trigger == "pure_high_confidence_replacement":
                         if (
                             row["relative_strength"] <= 0
-                            and row["relative_strength"] - row["prior_relative_strength"] >= p["pure_relative_improvement"]
+                            and row["relative_strength"] - row["prior_relative_strength"]
+                            >= p["pure_relative_improvement"]
                             and row["r3"] <= p["lag_max_return_3d"]
                             and row["amount_ratio"] >= p["high_conf_amount_ratio"]
                             and row["clv"] >= p["high_conf_clv"]
@@ -459,7 +484,8 @@ class R24MarketDiffusion(Factor):
                         ):
                             pool[s] = (
                                 row["sector_breadth_acceleration"]
-                                + row["relative_strength"] - row["prior_relative_strength"]
+                                + row["relative_strength"]
+                                - row["prior_relative_strength"]
                                 + row["amount_ratio"] / 10
                                 + row["clv_change"]
                             )
@@ -482,7 +508,11 @@ class R24MarketDiffusion(Factor):
                         and row["clv_change"] is not None
                         and row["clv_change"] >= p["breakout_candidate_clv_change"]
                     ):
-                        pool[s] = row["relative_strength"] - row["prior_relative_strength"] + row["amount_ratio"] / 10
+                        pool[s] = (
+                            row["relative_strength"]
+                            - row["prior_relative_strength"]
+                            + row["amount_ratio"] / 10
+                        )
                     elif (
                         row["amount_ratio"] >= p["confirmation_min_amount_ratio"]
                         and row["clv"] >= p["confirmation_min_clv"]
@@ -490,7 +520,8 @@ class R24MarketDiffusion(Factor):
                         and row["clv_change"] >= p["confirmation_min_clv_change"]
                     ):
                         pool[s] = (
-                            row["relative_strength"] - row["prior_relative_strength"]
+                            row["relative_strength"]
+                            - row["prior_relative_strength"]
                             + row["amount_ratio"] / 10
                         )
             return seeds[: p["seed_limit"]], pool
