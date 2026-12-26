@@ -1,0 +1,262 @@
+"""Diagnose v2 targets missed by the frozen six-route recall baseline."""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+from collections import defaultdict
+from pathlib import Path
+
+import pandas as pd
+
+
+BASELINE_ROUTES = (
+    "momentum_60_skip_1",
+    "intraday_price_elasticity_ols",
+    "r10_trend_band",
+    "r22_v03_f010_percentile",
+    "r22_v03_f008_reverse",
+    "r21_other_months_excluding_same_month",
+)
+
+
+def _holdings(root: Path) -> dict[str, set[str]]:
+    result: dict[str, set[str]] = defaultdict(set)
+    for path in sorted(root.glob("*.csv")):
+        date = pd.to_datetime(path.stem, format="%Y%m%d").strftime("%Y-%m-%d")
+        frame = pd.read_csv(path, usecols=["symbol"])
+        result[date].update(frame["symbol"].astype(str).str.zfill(6))
+    return result
+
+
+def _route_holdings(root: Path) -> dict[str, dict[str, set[str]]]:
+    routes = {}
+    for route in BASELINE_ROUTES:
+        route_root = root / route
+        if not route_root.is_dir():
+            raise FileNotFoundError(f"missing baseline route: {route_root}")
+        routes[route] = _holdings(route_root)
+    return routes
+
+
+def _summary_rows(rows: list[dict[str, object]], keys: list[str]) -> list[dict[str, object]]:
+    frame = pd.DataFrame(rows)
+    if frame.empty:
+        return []
+    grouped = frame.groupby(keys, dropna=False)
+    output = []
+    for group, values in grouped:
+        if not isinstance(group, tuple):
+            group = (group,)
+        row = dict(zip(keys, group))
+        row.update(
+            {
+                "days": int(values["signal_date"].nunique()),
+                "rows": int(len(values)),
+                "mean_forward_return_5d": float(values["forward_return_5d"].mean()),
+                "median_forward_return_5d": float(values["forward_return_5d"].median()),
+                "mean_signal_close": float(values["signal_close"].mean()),
+                "mean_adv20": float(values["adv20"].mean()),
+            }
+        )
+        output.append(row)
+    return output
+
+
+def run(labels_root: Path, baseline_root: Path, output_root: Path, start: str, end: str) -> dict:
+    route_data = _route_holdings(baseline_root)
+    dates = sorted(set().union(*(set(data) for data in route_data.values())))
+    dates = [date for date in dates if start <= date <= end]
+    if not dates:
+        raise ValueError("no baseline dates in requested period")
+
+    daily: list[dict[str, object]] = []
+    target_rows: list[dict[str, object]] = []
+    target_feature_rows: list[dict[str, object]] = []
+    overlap_rows: list[dict[str, object]] = []
+    for month_path in sorted(labels_root.glob("*.csv")):
+        frame = pd.read_csv(month_path, dtype={"symbol": str, "recall_target": str})
+        frame["symbol"] = frame["symbol"].str.zfill(6)
+        frame = frame[frame["signal_date"].between(start, end)]
+        frame = frame[frame["label_status"].eq("valid")]
+        if frame.empty:
+            continue
+        for date, day in frame.groupby("signal_date", sort=True):
+            if date not in dates:
+                continue
+            route_sets = {route: route_data[route].get(date, set()) for route in BASELINE_ROUTES}
+            baseline = set().union(*route_sets.values())
+            targets = day.loc[day["recall_target"].str.lower().eq("true")].copy()
+            residual = targets[~targets["symbol"].isin(baseline)].copy()
+            recalled = targets[targets["symbol"].isin(baseline)].copy()
+            recalled["target_group"] = "baseline_recalled_target"
+            residual["target_group"] = "residual_target"
+            target_feature_rows.extend(recalled.to_dict("records"))
+            target_feature_rows.extend(residual.to_dict("records"))
+            target_rows.extend(residual.to_dict("records"))
+            daily.append(
+                {
+                    "signal_date": date,
+                    "target_count": int(len(targets)),
+                    "baseline_count": int(len(baseline)),
+                    "baseline_target_hits": int(len(targets) - len(residual)),
+                    "residual_target_count": int(len(residual)),
+                    "residual_rate": float(len(residual) / len(targets)) if len(targets) else None,
+                }
+            )
+            for route in BASELINE_ROUTES:
+                overlap_rows.append(
+                    {
+                        "signal_date": date,
+                        "route": route,
+                        "target_count": int(len(targets)),
+                        "route_target_hits": int(targets["symbol"].isin(route_sets[route]).sum()),
+                        "residual_after_route": int(
+                            (~targets["symbol"].isin(route_sets[route])).sum()
+                        ),
+                    }
+                )
+
+    daily_frame = pd.DataFrame(daily).sort_values("signal_date")
+    residual_frame = pd.DataFrame(target_rows)
+    overlap_frame = pd.DataFrame(overlap_rows)
+    if residual_frame.empty:
+        raise ValueError("no residual targets found")
+    residual_frame["year"] = residual_frame["signal_date"].str[:4]
+    residual_frame["return_bucket"] = pd.cut(
+        pd.to_numeric(residual_frame["forward_return_5d"], errors="coerce"),
+        bins=[0.03, 0.10, 0.20, 0.30, float("inf")],
+        labels=["3%-10%", "10%-20%", "20%-30%", ">30%"],
+        right=False,
+    )
+    residual_frame["adv20"] = pd.to_numeric(residual_frame["adv20"], errors="coerce")
+    residual_frame["signal_close"] = pd.to_numeric(residual_frame["signal_close"], errors="coerce")
+    buckets = _summary_rows(residual_frame.to_dict("records"), ["return_bucket"])
+    target_feature_frame = pd.DataFrame(target_feature_rows)
+    target_feature_frame["forward_return_5d"] = pd.to_numeric(
+        target_feature_frame["forward_return_5d"], errors="coerce"
+    )
+    target_feature_frame["signal_close"] = pd.to_numeric(
+        target_feature_frame["signal_close"], errors="coerce"
+    )
+    target_feature_frame["adv20"] = pd.to_numeric(target_feature_frame["adv20"], errors="coerce")
+    feature_summary = _summary_rows(target_feature_frame.to_dict("records"), ["target_group"])
+    daily_frame["year"] = daily_frame["signal_date"].str[:4]
+    annual_daily = (
+        daily_frame.groupby("year", as_index=False)
+        .agg(
+            days=("signal_date", "nunique"),
+            mean_target_count=("target_count", "mean"),
+            mean_residual_count=("residual_target_count", "mean"),
+            mean_residual_rate=("residual_rate", "mean"),
+            residual_days=("residual_target_count", lambda values: int((values > 0).sum())),
+        )
+        .to_dict("records")
+    )
+
+    output_root.mkdir(parents=True, exist_ok=True)
+    daily_frame.to_csv(output_root / "residual_daily.csv", index=False)
+    residual_frame.to_csv(output_root / "residual_targets.csv", index=False)
+    target_feature_frame.to_csv(output_root / "target_feature_rows.csv", index=False)
+    overlap_frame.to_csv(output_root / "residual_route_overlap.csv", index=False)
+    (output_root / "annual_residual.csv").write_text(
+        pd.DataFrame(annual_daily).to_csv(index=False), encoding="utf-8"
+    )
+    (output_root / "residual_return_buckets.csv").write_text(
+        pd.DataFrame(buckets).to_csv(index=False), encoding="utf-8"
+    )
+    (output_root / "target_feature_summary.csv").write_text(
+        pd.DataFrame(feature_summary).to_csv(index=False), encoding="utf-8"
+    )
+    summary = {
+        "period": {"start": start, "end": end},
+        "baseline_routes": list(BASELINE_ROUTES),
+        "signal_days": int(len(daily_frame)),
+        "target_days_with_labels": int(daily_frame["target_count"].gt(0).sum()),
+        "mean_targets_per_day": float(daily_frame["target_count"].mean()),
+        "mean_residual_targets_per_day": float(daily_frame["residual_target_count"].mean()),
+        "mean_residual_rate": float(daily_frame["residual_rate"].mean()),
+        "residual_target_rows": int(len(residual_frame)),
+        "residual_days": int(daily_frame["residual_target_count"].gt(0).sum()),
+        "mean_residual_forward_return_5d": float(residual_frame["forward_return_5d"].mean()),
+        "median_residual_forward_return_5d": float(residual_frame["forward_return_5d"].median()),
+        "target_feature_summary": feature_summary,
+        "annual": annual_daily,
+        "route_overlap": [
+            {
+                "route": route,
+                "mean_target_hits": float(values["route_target_hits"].mean()),
+                "mean_residual_after_route": float(values["residual_after_route"].mean()),
+            }
+            for route, values in overlap_frame.groupby("route")
+        ],
+    }
+    (output_root / "manifest.json").write_text(
+        json.dumps(
+            {
+                "analysis": "n12_recall_residual_analysis",
+                "dataset_version": "v2",
+                "baseline_routes": list(BASELINE_ROUTES),
+                "period": {"start": start, "end": end},
+                "label_assisted_diagnostic": True,
+                "candidate_generation": False,
+                "summary": summary,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    rows = [
+        ("指标", "结果"),
+        ("评价日", f"{summary['signal_days']:,}"),
+        ("日均目标数", f"{summary['mean_targets_per_day']:.2f}"),
+        ("日均残差目标数", f"{summary['mean_residual_targets_per_day']:.2f}"),
+        ("平均残差率", f"{summary['mean_residual_rate']:.2%}"),
+        ("残差目标五日平均收益", f"{summary['mean_residual_forward_return_5d']:.2%}"),
+        ("残差目标五日收益中位数", f"{summary['median_residual_forward_return_5d']:.2%}"),
+    ]
+    table = (
+        "<table><tr>" + "".join(f"<th>{html.escape(str(cell))}</th>" for cell in rows[0]) + "</tr>"
+    )
+    table += (
+        "".join(
+            "<tr>" + "".join(f"<td>{html.escape(str(cell))}</td>" for cell in row) + "</tr>"
+            for row in rows[1:]
+        )
+        + "</table>"
+    )
+    feature_table = pd.DataFrame(feature_summary).to_html(
+        index=False, float_format=lambda value: f"{value:.6g}"
+    )
+    report = f"""<!doctype html><meta charset='utf-8'><title>N-12 残差诊断</title>
+<h1>N-12 多路召回残差诊断</h1>
+<p>这是标签辅助诊断，不是候选策略回测。基线候选先冻结，再关联 v2 标签。</p>{table}
+<h2>目标组特征摘要</h2>{feature_table}
+<h2>年度残差</h2><pre>{html.escape(pd.DataFrame(annual_daily).to_string(index=False))}</pre>
+<h2>基线通路覆盖</h2><pre>{html.escape(pd.DataFrame(summary["route_overlap"]).to_string(index=False))}</pre>
+"""
+    (output_root / "report.html").write_text(report, encoding="utf-8")
+    return summary
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--labels-root", type=Path, required=True)
+    parser.add_argument("--baseline-root", type=Path, required=True)
+    parser.add_argument("--output-root", type=Path, required=True)
+    parser.add_argument("--start", default="2021-01-01")
+    parser.add_argument("--end", default="2025-12-31")
+    args = parser.parse_args()
+    print(
+        json.dumps(
+            run(args.labels_root, args.baseline_root, args.output_root, args.start, args.end),
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
+
+
+if __name__ == "__main__":
+    main()
