@@ -106,6 +106,24 @@ def _enrich_market_features(
         prior_low = bars["low"].shift(1).rolling(20, min_periods=20).min()
         bars["distance_to_prior_high_20d"] = bars["close"] / prior_high - 1
         bars["distance_to_prior_low_20d"] = bars["close"] / prior_low - 1
+        prior_high_60 = bars["high"].shift(1).rolling(60, min_periods=60).max()
+        prior_low_60 = bars["low"].shift(1).rolling(60, min_periods=60).min()
+        bars["distance_to_prior_high_60d"] = bars["close"] / prior_high_60 - 1
+        bars["distance_to_prior_low_60d"] = bars["close"] / prior_low_60 - 1
+        bars["range_width_20d"] = prior_high / prior_low - 1
+        bars["range_width_60d"] = prior_high_60 / prior_low_60 - 1
+        bars["body_ratio"] = (bars["close"] - bars["open"]).abs() / (
+            bars["high"] - bars["low"]
+        ).replace(0, pd.NA)
+        bars["upper_shadow_ratio"] = (bars["high"] - bars[["open", "close"]].max(axis=1)) / (
+            bars["high"] - bars["low"]
+        ).replace(0, pd.NA)
+        bars["lower_shadow_ratio"] = (bars[["open", "close"]].min(axis=1) - bars["low"]) / (
+            bars["high"] - bars["low"]
+        ).replace(0, pd.NA)
+        bars["small_range_days_10d"] = (bars["amplitude"] < 0.03).rolling(10, min_periods=10).sum()
+        bars["volatility_10d"] = returns.rolling(10, min_periods=10).std()
+        bars["compression_ratio_10_20"] = bars["volatility_10d"] / bars["volatility_20d"]
         bars["gap_open"] = bars["open"] / bars["prev_close"].replace(0, pd.NA) - 1
         bars["intraday_return"] = bars["close"] / bars["open"].replace(0, pd.NA) - 1
         wanted_dates = set(target_pairs.loc[target_pairs["symbol"].eq(symbol), "signal_date"])
@@ -128,6 +146,15 @@ def _enrich_market_features(
                     "volume_median_ratio_20d",
                     "distance_to_prior_high_20d",
                     "distance_to_prior_low_20d",
+                    "distance_to_prior_high_60d",
+                    "distance_to_prior_low_60d",
+                    "range_width_20d",
+                    "range_width_60d",
+                    "body_ratio",
+                    "upper_shadow_ratio",
+                    "lower_shadow_ratio",
+                    "small_range_days_10d",
+                    "compression_ratio_10_20",
                     "gap_open",
                     "intraday_return",
                 ]
@@ -292,6 +319,15 @@ def run(
         "volume_median_ratio_20d",
         "distance_to_prior_high_20d",
         "distance_to_prior_low_20d",
+        "distance_to_prior_high_60d",
+        "distance_to_prior_low_60d",
+        "range_width_20d",
+        "range_width_60d",
+        "body_ratio",
+        "upper_shadow_ratio",
+        "lower_shadow_ratio",
+        "small_range_days_10d",
+        "compression_ratio_10_20",
         "gap_open",
         "intraday_return",
         "market_cap",
