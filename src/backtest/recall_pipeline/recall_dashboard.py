@@ -47,7 +47,13 @@ def validate(data):
     expected = {k for k, v in data["combinations"].items() if v[: len(base)] == base and v != base}
     if (
         not expected
-        or (base + data["added_routes"]) not in data["combinations"].values()
+        or (
+            data.get("include_joint", True)
+            and (base + data["added_routes"]) not in data["combinations"].values()
+        )
+        or any(
+            base + [route] not in data["combinations"].values() for route in data["added_routes"]
+        )
         or any([r] not in data["combinations"].values() for r in data["route_k"])
         or set(data["comparisons"]) != expected
         or data["combinations"].keys() != data["summaries"].keys()
@@ -320,6 +326,9 @@ def render(data):
         for k, r in comp.items()
     }
     extra_nav, extra_sections = _r22_sections(data)
+    research_notes = "".join(
+        f'<p class="warning">{escape(note)}</p>' for note in data.get("research_notes", [])
+    )
     return f"""<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>召回策略回测报告 · {escape(data["run_id"])}</title><style>{CSS}</style></head>
 <body><header><div><b>◩　ATROPOS</b>　 /　 RECALL RESEARCH　 ·　 B={cap}</div></header>
@@ -327,7 +336,7 @@ def render(data):
 <p>{escape(data["run_id"])}　·　v2 次日最高价至第 5 日收盘收益超过 3%</p>
 <nav><a href="#compare">组合指标</a><a href="#extra">新增质量</a><a href="#capacity">容量与替换</a><a href="#years">稳定性</a><a href="#returns">收益与 IC</a><a href="#audit">数据审计</a>{extra_nav}</nav>
 <p class="warning">{warning}。基线为 {escape(" + ".join(data["baseline_routes"]))}。下方变化相对基线，命中优势相对等量随机。单项优势不能直接决定上线。</p>
-<div class="cards">{"".join(cards)}</div>
+{research_notes}<div class="cards">{"".join(cards)}</div>
 <section><h2>等量随机对照　<small>日均命中优势 · 只 / 日</small></h2>{intervals(comp)}
 <p>竖线为零，圆点为均值，横线为 95% 区间。每日从基线以外的有效池按新增数量计算命中期望，不依赖一次随机抽样。</p></section>
 <section id="compare"><h2>01　通路对比</h2><p>日均 F1 先逐日计算再平均。均值调和 F1 使用日均 Precision 和日均 Recall，供历史对照。点击表头可排序。NA 表示无有效观测或分母为零。</p>{table(rows, MACRO)}

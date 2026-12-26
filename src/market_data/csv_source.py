@@ -697,6 +697,7 @@ class CsvDataSource(DataSource):
                 ),
                 None,
             )
+            float_shares_col = fields.get("float_shares")
             pe_ratio_col = next(
                 (fields[k] for k in ("pe_ratio", "pe", "price_earnings") if k in fields),
                 None,
@@ -741,6 +742,12 @@ class CsvDataSource(DataSource):
                         raise ValueError(f"Market cap must be positive and finite: {market_cap!r}")
                     record["market_cap"] = market_cap
                     self._metadata_capabilities.add("market_cap")
+                if float_shares_col and row.get(float_shares_col):
+                    float_shares = float(row[float_shares_col])
+                    if record_date is None or not math.isfinite(float_shares) or float_shares <= 0:
+                        raise ValueError("float_shares requires a dated, positive share count")
+                    record["float_shares"] = float_shares
+                    self._metadata_capabilities.add("float_shares")
                 for field_name, column in (
                     ("pe_ratio", pe_ratio_col),
                     ("pb_ratio", pb_ratio_col),
@@ -1017,6 +1024,9 @@ class CsvDataSource(DataSource):
             ),
             "market_cap": sum(
                 1 for s in symbols if any("market_cap" in r for r in self._metadata.get(s, ()))
+            ),
+            "float_shares": sum(
+                1 for s in symbols if any("float_shares" in r for r in self._metadata.get(s, ()))
             ),
             "pe_ratio": sum(
                 1 for s in symbols if any("pe_ratio" in r for r in self._metadata.get(s, ()))

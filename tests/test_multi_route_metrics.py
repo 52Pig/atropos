@@ -156,6 +156,18 @@ def test_multi_route_metrics_supports_explicit_baselines_and_added_routes(tmp_pa
     assert hits["strategy_return_observations"] == 2
     assert hits["annual_return"] == pytest.approx((1.15 * 1.05) ** (252 / 10) - 1)
     assert metadata["external"]["momentum"]["annual_return"] == pytest.approx(0.0)
+    independent_path = compute(
+        run_root,
+        tmp_path / "individual.csv",
+        cap=3,
+        dataset_root=dataset_root,
+        baseline_routes=("momentum",),
+        added_routes=("r07a", "r07b"),
+        include_joint=False,
+    )
+    independent = json.loads(independent_path.with_suffix(".json").read_text(encoding="utf-8"))
+    assert "all_routes" not in independent["combinations"]
+    assert set(independent["comparisons"]) == {"baseline_plus_r07a", "baseline_plus_r07b"}
     base = summaries["baseline_only"]
     assert (base["hits"], base["candidates"], base["targets"], base["pool"]) == (1, 2, 3, 5)
     assert summaries["all_routes"]["truncated"] == 1
