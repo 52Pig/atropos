@@ -223,6 +223,8 @@ Word2Vec 文件可以作为研究阶段的直接输入，不需要在 Atropos �
 
 ## 10. 龙头事件探索
 
+下一轮群体扩散与补涨版本的时间边界、滚动向量和实验登记见[独立详细设计](r24_market_diffusion_triggers.md)。
+
 The `leader_event` trigger is registered with frozen parameters for the next
 unlabelled audit. It requires a T-1 limit-up close, amount at least 1.5 times
 the T-21..T-2 median, positive T-3..T-1 adjusted return, no more than two

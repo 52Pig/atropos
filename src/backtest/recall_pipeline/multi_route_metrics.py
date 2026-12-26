@@ -428,6 +428,7 @@ def compute(
     baseline_routes=None,
     added_routes=None,
     seed=DEFAULT_RANDOM_SEED,
+    include_joint=True,
 ) -> Path:
     root = run_root.resolve() / "recall"
     dataset = Path(dataset_root or "output/evaluation_datasets/recall_rank_targets/v2").resolve()
@@ -455,7 +456,7 @@ def compute(
     for route in added:
         name = "momentum_plus_" + route.split("_")[-1] if legacy else "baseline_plus_" + route
         combinations[name] = base + [route]
-    if len(added) > 1:
+    if include_joint and len(added) > 1:
         combinations["momentum_plus_both" if legacy else "all_routes"] = routes
     if len(combinations) != len(set(tuple(v) for v in combinations.values())):
         raise ValueError("Duplicate combinations")
@@ -552,6 +553,8 @@ def compute(
         merge="round_robin_candidates",
         baseline_routes=base,
         added_routes=added,
+        include_joint=include_joint,
+        research_notes=manifest.get("research_notes", []),
         route_k=dict.fromkeys(routes, 100),
         bootstrap=dict(
             seed=seed,
@@ -597,6 +600,7 @@ def main() -> None:
     parser.add_argument("--dataset-root", type=Path)
     parser.add_argument("--baseline-routes", nargs="+")
     parser.add_argument("--added-routes", nargs="+")
+    parser.add_argument("--individual-only", action="store_true")
     parser.add_argument("--seed", type=int, default=DEFAULT_RANDOM_SEED)
     args = parser.parse_args()
     print(
@@ -606,6 +610,7 @@ def main() -> None:
             args.cap,
             dataset_root=args.dataset_root,
             seed=args.seed,
+            include_joint=not args.individual_only,
             baseline_routes=tuple(args.baseline_routes) if args.baseline_routes else None,
             added_routes=tuple(args.added_routes) if args.added_routes else None,
         )

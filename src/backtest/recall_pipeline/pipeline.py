@@ -17,6 +17,7 @@ from typing import Any, Callable, Optional
 import numpy as np
 
 from recall.combine import round_robin_candidates
+from recall.recall_r24_market_diffusion import R24MarketDiffusion, quarter_start
 
 from ..application.factory import build_data_source
 from .backtest import run_target_backtest
@@ -90,6 +91,18 @@ class RecallPipelineRunner:
         ]
         for specification in config.factors:
             params = specification.get("params", {})
+            if specification.get("script") == "recall_r24_market_diffusion":
+                if specification.get("status", "exploratory") == "published":
+                    raise ValueError("R-24 market diffusion is an exploratory research route")
+                factor = R24MarketDiffusion(
+                    specification.get("name", "r24_market_diffusion"), **params
+                )
+                start = quarter_start(config.backtest.start_date)
+                quarters = []
+                while start <= config.backtest.end_date:
+                    quarters.append(start)
+                    start = date(start.year + (start.month == 10), (start.month + 2) % 12 + 1, 1)
+                configured_inputs.extend(str(path) for path in factor.snapshot_files(quarters))
             minute_root = params.get("minute_data_root") if isinstance(params, dict) else None
             if not minute_root:
                 continue
@@ -204,9 +217,10 @@ class RecallPipelineRunner:
                             symbol: float(panel_row[symbol_index[symbol]]) for symbol in universe
                         }
                     processed = factor.preprocess(raw_values)
-                    processed = neutralize_scores(
-                        processed, day, source, self.config.neutralization
-                    )
+                    if type(factor) is not R24MarketDiffusion:
+                        processed = neutralize_scores(
+                            processed, day, source, self.config.neutralization
+                        )
                     factor_scores = {}
                     for symbol, value in processed.items():
                         score = float(value)
@@ -225,6 +239,13 @@ class RecallPipelineRunner:
                     if len(ordered) >= self.config.minimum_cross_section
                     else 0
                 )
+                if type(factor) is R24MarketDiffusion:
+                    long_count = len(ordered)
+                    if universe:
+                        write_json(
+                            stage_root / "r24_diagnostics" / factor.name / f"{day:%Y%m%d}.json",
+                            factor.last_diagnostics,
+                        )
                 bottom = ordered[-long_count:] if long_count else []
                 selected = [
                     {
