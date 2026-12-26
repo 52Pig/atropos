@@ -566,6 +566,9 @@ def run(
     feature_table = feature_comparison.to_html(
         index=False, float_format=lambda value: f"{value:.6g}"
     )
+    four_group_feature_table = four_group_feature_comparison.to_html(
+        index=False, float_format=lambda value: f"{value:.6g}"
+    )
     findings_html = (
         "<ol>"
         + "".join(
@@ -579,6 +582,7 @@ def run(
 <h1>N-12 现有召回漏选目标诊断</h1>
 <p>这里的“漏选目标”是未来按 v2 达标、但 T 日没有进入六路正式召回池的股票。它不是模型残差，也不是收益残差。本报告是标签辅助诊断，不是候选策略回测。基线候选先冻结，再关联 v2 标签。</p>{table}
 <h2>目标组特征摘要</h2>{feature_table}
+<h2>四组样本特征对照</h2>{four_group_feature_table}
 <h2>编号化特征发现</h2>{findings_html}
 <h2>年度残差</h2><pre>{html.escape(pd.DataFrame(annual_daily).to_string(index=False))}</pre>
 <h2>基线通路覆盖</h2><pre>{html.escape(pd.DataFrame(summary["route_overlap"]).to_string(index=False))}</pre>
