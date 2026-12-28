@@ -44,6 +44,8 @@ output/recall_pipeline/baseline_catalog/<period>/
 
 `catalog.json` 只登记当前基线路由及其独立目录、版本、状态和文件指纹。新策略研究启动时先读取 `catalog.json`，再逐路校验候选文件是否覆盖研究日期、哈希是否一致、manifest 是否完整。缺少任何登记基线路由、日期文件或校验信息时，任务必须报告缺失项并停止基线对比，不能自动重算基线，也不能把缺失路由静默当作空候选。
 
+2026-12-28 起，2021–2025 正式基线包含八路，最后两路为 H1 和 [N13-5258 Tail](recall/n13_5258_tail.md)。两路通过 `candidate_source=baseline_catalog` 复用逐日独立文件。每路最多 100 只，评价时合并去重至 500 只。
+
 配置中使用 `baseline_catalog_root` 指向该目录。可先单独执行：
 
 ```powershell
