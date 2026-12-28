@@ -1,5 +1,6 @@
+import json
+
 import numpy as np
-import orjson
 import pytest
 
 from backtest.recall_pipeline.n13_minutes import SLOTS, extract, patterns
@@ -13,7 +14,9 @@ def test_minute_cutoff_and_dates():
     rows = [[day + s + "00", 10, 10, 10, 10, 1, 1] for s in SLOTS]
 
     def run():
-        return extract(orjson.dumps({"000001": {"i": info, "d": rows}}), day, {"000001": 2})[1]
+        return extract(json.dumps({"000001": {"i": info, "d": rows}}).encode(), day, {"000001": 2})[
+            1
+        ]
 
     x = run()
     assert x.shape == (1, 14)

@@ -2,13 +2,13 @@
 
 import hashlib
 import io
+import json
 import os
 import time
 from operator import itemgetter
 from pathlib import Path
 
 import numpy as np
-import orjson
 
 from .intraday_price_elasticity_audit import SLOTS
 from .n13_validation import digest
@@ -20,7 +20,7 @@ def extract(raw, date, symbols):
     bars = []
     seen = set()
     for line in io.BytesIO(raw):
-        ((code, v),) = orjson.loads(line).items()
+        ((code, v),) = json.loads(line).items()
         if code not in symbols:
             continue
         if code in seen:
@@ -84,11 +84,11 @@ def extract(raw, date, symbols):
 
 def scan(root, manifest, offset, stride):
     print(os.getpid(), time.ctime(), offset, stride, flush=True)
-    cfg = orjson.loads(manifest.read_bytes())
+    cfg = json.loads(manifest.read_bytes())
     files = {Path(f["path"]).stem[-8:]: f["sha256"] for f in cfg["partitions"]}
     parent = root.parent / "discovery06"
     path = parent / "activation.npz"
-    if digest(path) != orjson.loads((parent / "activation.json").read_bytes())["groups"]:
+    if digest(path) != json.loads((parent / "activation.json").read_bytes())["groups"]:
         raise ValueError("parent")
     with np.load(path) as f:
         days, symbols, g = f["days"], f["symbols"], f["groups"][:, 0]
@@ -165,11 +165,11 @@ def freeze_minutes(root, manifest):
 
     parent = root.parent / "discovery06"
     path = parent / "activation.npz"
-    if digest(path) != orjson.loads((parent / "activation.json").read_bytes())["groups"]:
+    if digest(path) != json.loads((parent / "activation.json").read_bytes())["groups"]:
         raise ValueError("parent")
     files = {
         Path(f["path"]).stem[-8:]: f["sha256"]
-        for f in orjson.loads(manifest.read_bytes())["partitions"]
+        for f in json.loads(manifest.read_bytes())["partitions"]
     }
     with np.load(path) as f:
         days, symbols, g, old = (f[k] for k in ("days", "symbols", "groups", "old"))
@@ -220,7 +220,7 @@ def freeze_minutes(root, manifest):
 def report(root):
     import pandas as pd
 
-    cfg = orjson.loads((root / "activation.json").read_bytes())
+    cfg = json.loads((root / "activation.json").read_bytes())
     names = cfg["patterns"]
     size = len(names)
     daily = pd.read_csv(root / "daily.csv")
