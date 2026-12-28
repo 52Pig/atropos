@@ -8,6 +8,7 @@ import logging
 import sys
 from pathlib import Path
 
+from .baseline_catalog import validate_baseline_catalog
 from .config import RecallPipelineConfig
 from .pipeline import RecallPipelineRunner
 from .storage import ArtifactManifest
@@ -61,14 +62,20 @@ def main(argv=None, phase: str | None = None) -> int:
             print(export_review(args.evaluation_dir, Path(args.config)))
             return 0
         config = RecallPipelineConfig.from_json(args.config)
-        runner = RecallPipelineRunner(config)
         selected_phase = phase or args.phase
+        if selected_phase == "baseline-check":
+            if not config.baseline_catalog_root:
+                raise ValueError("baseline_catalog_root is required for baseline validation")
+            result = validate_baseline_catalog(
+                config.baseline_catalog_root, config.start_date, config.end_date, config.factors
+            )
+            print(json.dumps(result, indent=2, ensure_ascii=False))
+            return 0
+        runner = RecallPipelineRunner(config)
         if selected_phase == "r24-audit":
             from .r24_diffusion_audit import audit_market_diffusion
 
             result = audit_market_diffusion(runner)
-        elif selected_phase == "baseline-check":
-            result = runner.validate_baselines()
         elif selected_phase == "recall":
             result = runner.run_recall(force=args.force)
         elif selected_phase == "rank":

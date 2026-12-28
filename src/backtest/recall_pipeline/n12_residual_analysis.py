@@ -19,6 +19,7 @@ BASELINE_ROUTES = (
     "r22_v03_f010_percentile",
     "r22_v03_f008_reverse",
     "r21_other_months_excluding_same_month",
+    "n12_h1_range_expansion",
 )
 
 
@@ -26,7 +27,13 @@ def _holdings(root: Path) -> dict[str, set[str]]:
     result: dict[str, set[str]] = defaultdict(set)
     for path in sorted(root.glob("*.csv")):
         date = pd.to_datetime(path.stem, format="%Y%m%d").strftime("%Y-%m-%d")
-        frame = pd.read_csv(path, usecols=["symbol"])
+        frame = pd.read_csv(
+            path, usecols=lambda c: c in {"symbol", "side", "rank"}, dtype={"symbol": str}
+        )
+        if "side" in frame:
+            frame = frame[frame.side.eq("long")]
+        if "rank" in frame:
+            frame = frame[frame["rank"].between(1, 100)]
         result[date].update(frame["symbol"].astype(str).str.zfill(6))
     return result
 
@@ -34,7 +41,12 @@ def _holdings(root: Path) -> dict[str, set[str]]:
 def _route_holdings(root: Path) -> dict[str, dict[str, set[str]]]:
     routes = {}
     for route in BASELINE_ROUTES:
-        route_root = root / route
+        catalog_route_root = root / "routes" / route
+        route_root = (
+            catalog_route_root / "holdings"
+            if (catalog_route_root / "holdings").is_dir()
+            else root / route
+        )
         if not route_root.is_dir():
             raise FileNotFoundError(f"missing baseline route: {route_root}")
         routes[route] = _holdings(route_root)
@@ -252,23 +264,37 @@ def run(
     target_rows: list[dict[str, object]] = []
     target_feature_rows: list[dict[str, object]] = []
     overlap_rows: list[dict[str, object]] = []
+    manifest = labels_root.parent / "manifest.json"
+    aliases = (
+        json.loads(manifest.read_text(encoding="utf-8-sig")).get("symbol_aliases", {})
+        if manifest.exists()
+        else {}
+    )
     for month_path in sorted(labels_root.glob("*.csv")):
-        frame = pd.read_csv(month_path, dtype={"symbol": str, "recall_target": str})
+        frame = pd.read_csv(
+            month_path, dtype={"symbol": str, "recall_target": str, "security_id": str}
+        )
         frame["symbol"] = frame["symbol"].str.zfill(6)
         frame = frame[frame["signal_date"].between(start, end)]
         frame = frame[frame["label_status"].eq("valid")]
         if frame.empty:
             continue
+        if "security_id" not in frame:
+            frame["security_id"] = frame["symbol"]
+        frame["security_id"] = frame["security_id"].fillna(frame["symbol"])
         for date, day in frame.groupby("signal_date", sort=True):
             if date not in dates:
                 continue
-            route_sets = {route: route_data[route].get(date, set()) for route in BASELINE_ROUTES}
+            route_sets = {
+                route: {aliases.get(s, s) for s in route_data[route].get(date, set())}
+                for route in BASELINE_ROUTES
+            }
             baseline = set().union(*route_sets.values())
             targets = day.loc[day["recall_target"].str.lower().eq("true")].copy()
-            residual = targets[~targets["symbol"].isin(baseline)].copy()
-            recalled = targets[targets["symbol"].isin(baseline)].copy()
+            residual = targets[~targets["security_id"].isin(baseline)].copy()
+            recalled = targets[targets["security_id"].isin(baseline)].copy()
             residual_non_target = day[
-                ~day["symbol"].isin(baseline) & ~day["recall_target"].str.lower().eq("true")
+                ~day["security_id"].isin(baseline) & ~day["recall_target"].str.lower().eq("true")
             ]
             group_frames = {
                 "full_evaluation_pool": day,
@@ -333,9 +359,11 @@ def run(
                         "signal_date": date,
                         "route": route,
                         "target_count": int(len(targets)),
-                        "route_target_hits": int(targets["symbol"].isin(route_sets[route]).sum()),
+                        "route_target_hits": int(
+                            targets["security_id"].isin(route_sets[route]).sum()
+                        ),
                         "residual_after_route": int(
-                            (~targets["symbol"].isin(route_sets[route])).sum()
+                            (~targets["security_id"].isin(route_sets[route])).sum()
                         ),
                     }
                 )
@@ -435,50 +463,24 @@ def run(
     findings = [
         {
             "id": "F01",
-            "name": "目标覆盖残差长期存在",
-            "evidence": "1,207 个评价日全部出现残差目标，平均残差率 84.83%",
+            "name": "当前七路仍有未覆盖目标",
+            "evidence": (
+                f"{len(daily_frame)} 个评价日，平均每日目标 {daily_frame['target_count'].mean():.2f} 只，"
+                f"平均漏选 {daily_frame['residual_target_count'].mean():.2f} 只，"
+                f"平均漏选率 {daily_frame['residual_rate'].mean():.2%}"
+            ),
             "status": "observed",
         },
         {
             "id": "F02",
-            "name": "残差目标短期更弱",
-            "evidence": "5 日收益中位数 -0.691%，基线已命中目标为 0.424%",
+            "name": "漏选目标覆盖按年度统计",
+            "evidence": "逐年漏选目标数量与漏选率见年度残差表",
             "status": "observed",
         },
         {
             "id": "F03",
-            "name": "残差目标中期趋势更弱",
-            "evidence": "20 日收益中位数 -0.866%，基线已命中目标为 1.983%",
-            "status": "observed",
-        },
-        {
-            "id": "F04",
-            "name": "残差目标波动和振幅更低",
-            "evidence": "20 日波动率中位数 2.634%，日内振幅中位数 3.456%",
-            "status": "observed",
-        },
-        {
-            "id": "F05",
-            "name": "残差目标没有成交放量",
-            "evidence": "成交额/前 20 日中位数中位数 0.946，基线已命中目标为 1.162",
-            "status": "observed",
-        },
-        {
-            "id": "F06",
-            "name": "残差目标偏低价格",
-            "evidence": "信号收盘价中位数 12.90，基线已命中目标为 17.27",
-            "status": "observed",
-        },
-        {
-            "id": "F07",
-            "name": "残差目标呈小市值偏向",
-            "evidence": "总市值中位数 42.1 亿元，基线已命中目标为 71.6 亿元，覆盖率约 76%",
-            "status": "observed_with_coverage_caveat",
-        },
-        {
-            "id": "F08",
-            "name": "残差目标收盘强度略弱",
-            "evidence": "收盘位置中位数 0.444，基线已命中目标为 0.472",
+            "name": "正式路由分别贡献目标命中",
+            "evidence": f"已分别统计 {len(BASELINE_ROUTES)} 路正式基线的命中及剩余目标",
             "status": "observed",
         },
     ]
@@ -616,9 +618,9 @@ def run(
         )
         + "</ol>"
     )
-    report = f"""<!doctype html><meta charset='utf-8'><title>N-12 残差诊断</title>
-<h1>N-12 现有召回漏选目标诊断</h1>
-<p>这里的“漏选目标”是未来按 v2 达标、但 T 日没有进入六路正式召回池的股票。它不是模型残差，也不是收益残差。本报告是标签辅助诊断，不是候选策略回测。基线候选先冻结，再关联 v2 标签。</p>{table}
+    report = f"""<!doctype html><meta charset='utf-8'><title>Current published baseline residual diagnosis</title>
+<h1>当前七路正式基线漏选目标诊断</h1>
+<p>“漏选目标”指 v2 中 recall_target=true、但未进入当前七路独立冻结路由任一路由的股票。基线文件先冻结，之后才关联 v2 标签。本报告是标签辅助诊断，不是候选策略回测。</p>{table}
 <h2>目标组特征摘要</h2>{feature_table}
 <h2>四组样本特征对照</h2>{four_group_feature_table}
 <h2>四组抽样覆盖</h2>{sampling_table}

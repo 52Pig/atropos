@@ -162,8 +162,18 @@ class RecallPipelineConfig:
                 raise ValueError(
                     f"Recall strategy script {script!r} must start with recall_ and be a Python module under src/recall"
                 )
+            # Frozen routes are identified by their catalog name and version.
+            params = specification.get("params", {})
+            frozen = (
+                isinstance(params, dict)
+                and params.get("candidate_source") == "baseline_catalog"
+                and specification.get("status") == "published"
+                and self.baseline_catalog_root
+                and specification.get("name")
+            )
             if (
                 script is not None
+                and not frozen
                 and not (Path(__file__).resolve().parents[2] / "recall" / f"{script}.py").is_file()
             ):
                 raise ValueError(f"Factor recall script {script!r} does not exist under src/recall")

@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.spatial import cKDTree
-from scipy.stats import ttest_1samp
 
 
 GROUP_TARGET = "residual_target"
@@ -67,6 +66,73 @@ def _finite_mean(values: np.ndarray) -> float:
 def _finite_median(values: np.ndarray) -> float:
     finite = values[np.isfinite(values)]
     return float(np.median(finite)) if len(finite) else float("nan")
+
+
+def _beta_continued_fraction(a: float, b: float, x: float) -> float:
+    maximum_iterations = 200
+    epsilon = 3e-14
+    tiny = 1e-300
+    qab = a + b
+    qap = a + 1.0
+    qam = a - 1.0
+    c = 1.0
+    d = 1.0 - qab * x / qap
+    if abs(d) < tiny:
+        d = tiny
+    d = 1.0 / d
+    result = d
+    for iteration in range(1, maximum_iterations + 1):
+        m2 = 2 * iteration
+        term = iteration * (b - iteration) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + term * d
+        if abs(d) < tiny:
+            d = tiny
+        c = 1.0 + term / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1.0 / d
+        result *= d * c
+        term = -(a + iteration) * (qab + iteration) * x / ((a + m2) * (qap + m2))
+        d = 1.0 + term * d
+        if abs(d) < tiny:
+            d = tiny
+        c = 1.0 + term / c
+        if abs(c) < tiny:
+            c = tiny
+        d = 1.0 / d
+        delta = d * c
+        result *= delta
+        if abs(delta - 1.0) < epsilon:
+            break
+    return result
+
+
+def _regularized_incomplete_beta(x: float, a: float, b: float) -> float:
+    if x <= 0.0:
+        return 0.0
+    if x >= 1.0:
+        return 1.0
+    factor = math.exp(
+        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(x) + b * math.log1p(-x)
+    )
+    if x < (a + 1.0) / (a + b + 2.0):
+        return float(factor * _beta_continued_fraction(a, b, x) / a)
+    return float(1.0 - factor * _beta_continued_fraction(b, a, 1.0 - x) / b)
+
+
+def _one_sample_t_test_p(values: np.ndarray) -> float:
+    finite = values[np.isfinite(values)]
+    count = len(finite)
+    if count < 2:
+        return float("nan")
+    mean = float(finite.mean())
+    standard_deviation = float(finite.std(ddof=1))
+    if standard_deviation == 0.0:
+        return 0.0 if mean != 0.0 else 1.0
+    statistic = mean / (standard_deviation / np.sqrt(count))
+    degrees_of_freedom = count - 1
+    beta_x = degrees_of_freedom / (degrees_of_freedom + statistic * statistic)
+    return _regularized_incomplete_beta(beta_x, degrees_of_freedom / 2.0, 0.5)
 
 
 def _bootstrap_ci(
@@ -128,8 +194,13 @@ def _matched_pairs(day: pd.DataFrame, caliper: float) -> tuple[pd.DataFrame, flo
     center = logged.mean(axis=0)
     target_x = (np.log1p(target[list(MATCH_COLUMNS)].clip(lower=0)) - center) / scale
     control_x = (np.log1p(control[list(MATCH_COLUMNS)].clip(lower=0)) - center) / scale
-    tree = cKDTree(control_x.to_numpy(dtype=float))
-    distances, indices = tree.query(target_x.to_numpy(dtype=float), k=1)
+    target_values = target_x.to_numpy(dtype=float)
+    control_values = control_x.to_numpy(dtype=float)
+    distance_matrix = np.sqrt(
+        np.square(target_values[:, None, :] - control_values[None, :, :]).sum(axis=2)
+    )
+    indices = distance_matrix.argmin(axis=1)
+    distances = distance_matrix[np.arange(len(target_values)), indices]
     accepted = distances <= caliper
     if not accepted.any():
         return pd.DataFrame(), 0.0
@@ -204,7 +275,7 @@ def run(
         paired_values = paired_frame[feature].to_numpy(dtype=float)
         ci = _bootstrap_ci(paired_values, block_size, iterations, seed + index)
         valid_paired_values = paired_values[np.isfinite(paired_values)]
-        raw_p = float(ttest_1samp(valid_paired_values, 0).pvalue)
+        raw_p = _one_sample_t_test_p(valid_paired_values)
         paired_summary.append(
             {
                 "feature": feature,
@@ -223,7 +294,7 @@ def run(
         matched_values = matched_frame[feature].to_numpy(dtype=float)
         matched_ci = _bootstrap_ci(matched_values, block_size, iterations, seed + 1000 + index)
         valid_matched_values = matched_values[np.isfinite(matched_values)]
-        raw_p = float(ttest_1samp(valid_matched_values, 0).pvalue)
+        raw_p = _one_sample_t_test_p(valid_matched_values)
         matched_summary.append(
             {
                 "feature": feature,
@@ -279,7 +350,7 @@ def run(
         index=False, float_format=lambda value: f"{value:.6g}"
     )
     summary = {
-        "analysis": "N12 residual target versus residual non-target",
+        "analysis": "N13 current seven-route residual target versus residual non-target",
         "date_paired_days": int(len(paired_frame)),
         "matched_days": int(len(matched_frame)),
         "mean_target_match_coverage": float(coverage_frame["matched_target_coverage"].mean()),
@@ -296,8 +367,8 @@ def run(
     (output_root / "paired_manifest.json").write_text(
         json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    report = f"""<!doctype html><meta charset='utf-8'><title>N-12 日期配对残差特征分析</title>
-<h1>现有召回漏选目标与漏选非目标</h1>
+    report = f"""<!doctype html><meta charset='utf-8'><title>N-13 当前七路基线漏选特征分析</title>
+<h1>当前七路基线漏选目标与漏选非目标</h1>
 <p>先在同一信号日内比较两组，再按当日股价、ADV20 和总市值做最近邻匹配。匹配允许有放回，同一漏选非目标可能被多个漏选目标复用。距离 caliper={caliper}，平均目标匹配覆盖率={summary["mean_target_match_coverage"]:.1%}，约 {1 - summary["mean_target_match_coverage"]:.1%} 的漏选目标未匹配。</p>
 <p>匹配尚未控制行业和证券状态，结论仅适用于可匹配样本。卡尺和特征组合须在下一阶段预先冻结。</p>
 <p>置信区间使用 {block_size} 个交易日循环区块 bootstrap。表中还提供日期配对 t 检验和 Holm 校正。特征筛选仍属探索性诊断，未形成正式策略。</p>

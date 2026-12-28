@@ -1,0 +1,148 @@
+"""Price and amount at the closing boundary. Freeze both intervals before labels."""
+
+import json
+from pathlib import Path
+import sys
+import numpy as np
+import pandas as pd
+import n13_phase_test as old
+import n13_closing_slice as minute
+from n13_phase_test import src, diag, rank, average
+
+OUT = src.ROOT / "independent500_5684"
+NAMES = "risk close inverse lead price amount reversal contrast change week frequency leadWeek raw rawWeek rawChange".split()
+
+
+def signal(x):
+    p, q, r, a, b, c, f, d, _, _, g = x.transpose(2, 0, 1)
+    event = np.maximum(a - b, 0) * (p - q)
+    lead = np.maximum(b - c, 0) * (q - r)
+    week = average(event[-5:], 4)
+    change = week - average(event[:-5], 10)
+    signals = np.column_stack(
+        [
+            event[-1],
+            -event[-1],
+            lead[-1],
+            p[-1],
+            a[-1],
+            np.maximum(a[-1], 0) * np.maximum(-d[-1], 0) * p[-1],
+            (f[-1] - g[-1]) * p[-1],
+            change,
+            week,
+            average(np.sign(event[-5:]), 4),
+            average(lead[-5:], 4),
+        ]
+    )
+    signals[~np.isfinite(p[-1])] = np.nan
+    return rank(signals)
+
+
+def select(x, i, sym, v):
+    ids = np.flatnonzero(v > 0)
+    base = v[ids]
+    tick = sym[ids]
+
+    def top(score):
+        return ids[np.lexsort((tick, -base, -score))[:500]]
+
+    scores = signal(x[max(0, i - 19) : i + 1, ids])
+    ref = top(base)
+    orders = [ref, *[top(base + 0.25 * np.nan_to_num(q)) for q in scores.T]]
+    counts = []
+    for j in [0, 8, 7]:
+        q = scores[:, j]
+        valid = np.isfinite(q)
+        counts.append(int(valid.sum()))
+        orders.append(top(np.where(valid, q, -1)) if counts[-1] >= 500 else ref)
+    return np.stack(orders), counts
+
+
+def freeze(p, act, plan):
+    f = src.file(5518, p)
+    assert [src.sha(f), *src.audit(p)] == plan["inputs"][p]
+    z = np.load(f)
+    days, sym, v, blocked = [z[k] for k in ["days", "symbols", "vol", "blocked"]]
+    np.testing.assert_equal(blocked, np.load(src.file(5353, p))["ranks"].any(1))
+
+    x = np.full((*v.shape, 11), np.nan, np.float32)
+    orders = []
+    audit = []
+    for i, day in enumerate(days):
+        d = day.replace("-", "")
+        fp = minute.OUT / f"{d}.npz"
+        assert src.sha(fp) == act["cache"][d]
+        with np.load(fp) as a:
+            ids = a["idx"]
+            values = a["out"]
+            total = int(a["total"])
+            assert a["day"].item() == d and total == (v[i] > 0).sum()
+            assert len(np.unique(ids)) == len(ids) and (v[i, ids] > 0).all()
+            assert values.shape == (len(ids), 11) and np.isfinite(values).all()
+            assert (values[:, 3:7] >= 0).all() and (values[:, 3:6].sum(1) <= 1.000001).all()
+            assert (values[:, 6] <= values[:, 3] + 1e-8).all()
+            x[i, ids] = rank(values)
+        picks, counts = select(x, i, sym, v[i])
+        orders.append(picks)
+        audit.append(
+            [
+                day,
+                total,
+                total - len(ids),
+                *counts,
+                np.mean(values[:, 3]),
+                np.mean(values[:, 6]),
+                np.mean(values[:, 0] == 0),
+            ]
+        )
+        if i % 200 == 0:
+            minute.log(p, i, day)
+    orders = np.stack(orders)
+    np.testing.assert_equal(orders[:, 0], z["orders"][:, 0])
+    assert not blocked[np.arange(len(v))[:, None, None], orders].any()
+    assert (np.diff(np.sort(orders, axis=2), axis=2) > 0).all()
+    for i in (900, 400, 100):
+        x[i + 1 :] = 99
+        np.testing.assert_equal(select(x, i, sym, v[i])[0], orders[i])
+    df = pd.DataFrame(
+        audit, columns="day total missing usable week change share last_share flat".split()
+    )
+    df.to_csv(OUT / f"{p}_audit.csv", index=False)
+    target = OUT / f"{p}.npz"
+    np.savez(
+        target, orders=orders, vol=v, blocked=blocked, days=days, symbols=sym, groups=z["groups"]
+    )
+    target.with_suffix(".sha").write_text(src.sha(target))
+    minute.log(p, "frozen", df.sum(numeric_only=True).to_dict())
+
+
+if __name__ == "__main__":
+    minute.log(sys.argv)
+    act = src.read(minute.OUT / "activation.json")
+    plan = src.read(minute.OUT / "plan.json")
+    assert (
+        act["plan"] == src.sha(minute.OUT / "plan.json")
+        and src.sha(Path(minute.__file__)) == plan["script"]
+    )
+    OUT.mkdir()
+    (OUT / "plan.json").write_text(
+        json.dumps(
+            dict(
+                names=NAMES,
+                primary=NAMES[1],
+                scripts=[
+                    src.sha(Path(x)) for x in [__file__, old.__file__, src.__file__, diag.__file__]
+                ],
+                activation=src.sha(minute.OUT / "activation.json"),
+                k=[300, 400, 500],
+                target=0.3,
+            )
+        )
+    )
+    for p in src.PERIODS:
+        freeze(p, act, plan)
+    for p in src.PERIODS:
+        src.evaluate(p, OUT, NAMES)
+        diag.changes(p, OUT, NAMES)
+        df = pd.read_csv(OUT / f"{p}_daily.csv")
+        df.groupby(df.day < "2018-08-20").mean(numeric_only=True).to_csv(OUT / f"{p}_regime.csv")

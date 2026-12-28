@@ -135,6 +135,21 @@
         }
       },
       {
+        "script": "recall_n13_tail",
+        "name": "n13_5258_tail",
+        "status": "published",
+        "version": "1.0.0",
+        "release": {
+          "released_at": "2026-12-28",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/n13_5258_tail.md"
+        },
+        "params": {
+          "top_k": 100,
+          "candidate_source": "baseline_catalog"
+        }
+      },
+      {
         "script": "recall_reversal",
         "name": "reversal_5",
         "status": "exploratory",
