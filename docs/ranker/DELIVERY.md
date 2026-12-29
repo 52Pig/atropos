@@ -231,9 +231,15 @@ for day in release.iter_batches(fold, split, scope="market", chunk_rows=128):
 4. 对固定 T 分别截断未来分区、修改未来行情及晚到修订，确认扰动确实生效后重建。T 及之前成员、窗口引用、数值、掩码及当日输入指纹应一致。移除监督权限和打乱未来标签后重复推理，固定引擎下分数在预登记容差内、名次和 Top20 完全相同。故意注入越界数据证明检查会失败。按折扰动锁定后数据，训练样本、预处理、最佳步和选型不得变动。
 5. quant_etl 的数据验收只覆盖数据侧。metadata/audit/coverage.csv 逐日逐列列出 date、feature_id、eligible、valid、missing、reason。sources.jsonl 登记 source_id、path、sha256、版本和可用证据。parity.csv 记录 date、feature_id、compared、mask_diff、max_abs_error、tolerance、status。leakage_tests.jsonl 每项写 case、date、before_hash、perturbed_hash、after_hash、first_difference、status。acceptance.json 汇总检查项、失败原因及证据路径。缺证据为 unverified，必需项失败或未验证禁止签发 accepted。Hep 训练折审计、Atropos 推理反事实检查分别在对应项目验收，任何一项未通过均不得宣称全链路无泄漏。
 
+## 九路基线与排序池
+
+现行配置在 N-13 后加入 [N-08 LightGBM](../recall/n08_lightgbm_recall.md) 十特征版 `n08_lightgbm` 1.1.0。九路共同覆盖 2016-01-04 至 2025-12-31，共 2,430 个信号日。全市场预训练仍可使用 2000–2025 数据集按折切分。专项训练和同池排序回测仅在九路共同覆盖且通过验收的日期内进行，最多 500 只选 20 只。
+
+**待交付。** 已发布逐路名单，尚未冻结九路排序池。现有 `rank-pool` 按完整 6,301 日校验所有通路，不能直接生成上述区间的九路池。后续按[召回融合设计](../recall_fusion/README.md)接入独立冻结池。核验逐年 N-08 模型训练截止与预测日期、路由顺序、去重截断规则、每日文件哈希及证券身份对齐，生成新池 ID 和清单。缺路或越界时报告日期和通路，禁止自动降级为八路、补空名单或借用其他年份模型。
+
 ## 八路历史池复现
 
-使用 Atropos 已有的 `atropos-recall-pipeline` 命令读取已发布路由。安装项目的 `.[rank]` 依赖，在 Atropos 根目录执行以下命令。示例复核已有池，首次构建去掉 `--verify-pool`。禁止覆盖同名池。
+以下仅记录旧八路复现流程。执行前须恢复与原冻结清单指纹一致的八路配置和目录，不能直接使用已切到九路的本地配置。安装项目的 `.[rank]` 依赖，在 Atropos 根目录执行以下命令。示例复核已有池，禁止覆盖同名池。
 
 ```powershell
 atropos-recall-pipeline rank-pool --config config/recall_pipeline.local.json --rank-build ../quant_etl/output/rank/temp/builds/r1_20000104_20251231_002 --verify-pool

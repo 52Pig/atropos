@@ -3,7 +3,11 @@
 This document is the shortest path for an agent taking over Atropos. Read it
 after the root `AGENTS.md`, then follow the links for the area being changed.
 
+For changes between recall and ranking, start with the [fusion design](recall_fusion/README.md). The [implementation checklist](recall_fusion/IMPLEMENTATION.md) covers migration and replay. The [experiment plan](recall_fusion/EXPERIMENTS.md) separates fixed-budget tests from capacity tests. The new CLI and pool format are proposals pending implementation.
+
 ## Mission and system boundary
+
+Use `recall-fusion-backtest-report` from AweKit whenever optimizing multi-route candidate fusion or preparing a fusion report. Follow the [project routing rules](../AGENTS.md) for related recall and ranking tasks.
 
 Atropos provides deterministic historical simulation for China A share
 strategies. It owns data adapters, strategy

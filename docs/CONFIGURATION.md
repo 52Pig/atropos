@@ -1,5 +1,19 @@
 # Configuration contract
 
+## 多路召回融合配置（待实现）
+
+当前仍使用 `recall_pipeline` 的配置。下表区分三个独立上限。现有九路配置的单路上限、合并上限与排序上限分别为 100、500 和 20。
+
+| 配置项 | 生效范围 | 独立融合接入后的职责 |
+|---|---|---|
+| `candidate_per_factor` | 每路每日 | 限制上游名单，融合不得改写 |
+| `max_merged_candidates` | 每日去重并集 | F00 正式预算来源，排序不能再次按该值截断 |
+| `top_n` | 每日排序结果 | 由排序层执行，不影响入池名单 |
+
+拟增加的 `config/recall_fusion.example.json`、`--fusion-manifest` 及实验预算见[运行规格](recall_fusion/README.md#5-运行冻结与恢复)。当前请勿把拟议字段写入现有运行配置。研究用全并集通过 F01 单独声明，禁止将现有上限设为 0 或 null 来模拟。
+
+## Existing configuration and Stage 2 design
+
 For the [Stage 2 design](ranker/DELIVERY.md), configure explicit local paths to the dated inference manifest and the model release manifest. Resolve output relative to the owning repository root. Never infer a version from directory order. These are design requirements, not existing CLI options.
 
 Atropos runs are controlled by JSON files in `config/`. The JSON file is the

@@ -305,7 +305,9 @@ flowchart LR
 
 ## 13. 三阶段因子研究架构
 
-独立因子研究流程位于 `src/backtest/recall_pipeline/`，入口是
+### 13.1 现有运行方式
+
+独立因子研究流程位于 `src/backtest/recall_pipeline/`。
 执行入口按阶段命名为 `python -m backtest.run_recall`、`python -m backtest.run_rank` 和 `python -m backtest.run_portfolio`。需要按顺序运行全部阶段或查询状态时，使用 `python -m backtest.recall_pipeline all|status`。结果保存在 `output/recall_pipeline/<pipeline>/<run>/recall|rank|portfolio/`。
 
 ```text
@@ -330,6 +332,23 @@ JSON Lines 数据通过 `backtest.prepare_recall_market` 和 `market_data.prepar
 `factor_catalog.json` 保存各因子状态、版本、定义指纹和阶段一结果。正式因子的
 `factor_release.json` 将评审证据和本次数据、代码、回测快照绑定在一起。算法、参数或
 数据时点含义发生变化时，要创建新的正式版本。团队应将发布包归档到受控的因子注册表。
+
+### 13.2 计划拆出的召回融合层
+
+现有联合流水线在 Stage 2 评分前轮询截断。新设计沿用三个阶段编号，在 Stage 1 与 Stage 2 之间增加独立的 `fusion` 文件交接。以下为目标结构，当前命令仍按 13.1 执行。
+
+```mermaid
+flowchart LR
+    A["并行召回 1 … N"] --> B["逐路每日独立名单"]
+    B --> C["融合 · 统一身份、去重、预算选择"]
+    C --> D["冻结候选池及来源证据"]
+    D --> E["排序 · Top N"]
+    E --> F["仓位管理"]
+    D --> G["隔离的融合评价"]
+    H["成熟 v2 标签"] --> G
+```
+
+同日各路按清单交齐后再融合。融合层从已有名单重放，排序绑定指定池及哈希。变更预算只需生成新池和下游结果，变更排序模型可直接复用同一池。评价结果不反向改写候选。详见[融合设计](recall_fusion/README.md)、[迁移验收](recall_fusion/IMPLEMENTATION.md)和[实验计划](recall_fusion/EXPERIMENTS.md)。
 
 ## 14. 时间边界与无未来函数设计
 
