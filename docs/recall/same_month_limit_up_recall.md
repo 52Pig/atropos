@@ -282,3 +282,9 @@ R21-D 平均每天产生 86.64 个有效独有候选和约 13.85 个新增命中
 - 等量随机和固定预算报告：incremental_aligned/01b0937682a6a851/report.html
 - 新规则候选 manifest：candidate_generation/recall/manifest.json
 - 五路对齐 Stage 1 manifest：run/recall/manifest.json
+
+### 早期三路基线实验归档
+
+旧版按上一自然年同月的收盘封板次数排序。分钟审计脚本为 `archive/legacy_scripts/r21_minute_limit_up_audit.py`，事件 JSON 由 `python -m backtest.recall_pipeline.r21_same_month_limitup_research` 读取。已发布的 R21-D 排除同月，继续使用正式入口。
+
+2021–2025 年的 1,207 个成熟日中，按当时三路基线和 B=500 评价，加入旧版后 Precision 从 16.620% 降至 16.405%，Recall 从 7.238% 升至 9.316%，F1 从 9.154% 升至 10.662%。此处仅记录历史实验，不能代表当前九路基线表现。
