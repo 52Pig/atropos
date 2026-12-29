@@ -1,5 +1,7 @@
 # Development guide
 
+For [Stage 2](ranker/DELIVERY.md), test path resolution from outside the repository root. Use temporary output fixtures and check that missing or mismatched producer manifests halt the consumer. Keep generated datasets and model files out of commits.
+
 ## Environment
 
 Use Python 3.9 or newer. Keep the local environment in the Git-ignored
@@ -15,7 +17,7 @@ New-Item -ItemType Directory -Force output\build | Out-Null
 The `dev` extra includes the test runner, Ruff, and pre-commit. Install only
 `.[test]` when you need the smaller test-only environment.
 
-For report plots, add `.[reports]`; factor research can use `.[research]`. Model training and prediction generation are performed by Hephaestus-Forge.
+For report plots, add `.[reports]`; factor research can use `.[research]`. All changes follow [project boundaries](PROJECT_BOUNDARIES.md). quant_etl produces samples and features, Hephaestus-Forge trains and exports models, and Atropos owns inference and backtesting.
 
 Run installation and commands from `D:\software\atropos` unless a command
 explicitly says otherwise. Use `.venv\Scripts\python.exe` for project commands.

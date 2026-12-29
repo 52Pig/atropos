@@ -1,5 +1,7 @@
 # Atropos 架构说明
 
+[排序一期文件流](ranker/DELIVERY.md)从 quant_etl 全市场样本开始。Hep 读取版本根 `manifest.json` 并发布模型，历史回测按日投影无标签视图。Atropos 提供冻结历史池供 Hep 专项训练，推理时将当日名单映射到全市场行，结果写入 `output/rank_pipeline/{model_id}/runs/{run_id}/rank/`。下文 `output/recall_pipeline/` 描述既有联合流水线。
+
 > 文档状态：当前实现基线  
 > 适用范围：`D:\software\atropos` 中的回测、外部数据校验、三阶段因子研究、交易模拟和结果报告。
 
@@ -17,7 +19,7 @@ Atropos 是一个面向中国 A 股策略的本地事件驱动回测系统。它
 
 召回与排序共享的未来收益评价标签生成逻辑也属于研究编排层。CLI 位于 `src/backtest/build_evaluation_dataset.py`，v1 与 v2 的构建实现分别位于 `src/backtest/recall_pipeline/evaluation_dataset.py` 和 `evaluation_v2.py`。它们在策略结果生成之外读取 PIT 派生数据和离线参考缓存，将版本化标签写入项目级 `output/evaluation_datasets/recall_rank_targets/<版本>/`，仅供离线评估消费。候选和标签的比较结果写入对应 recall run 的 `evaluations/<evaluation_id>/`，与共享标签数据分开保存。
 
-Hephaestus-Forge 负责特征生成、模型训练、检查点和预测生产。Atropos 只读取外部预测文件，不启动训练，也不加载训练检查点。保留在 `archive/legacy_scripts/research/training/` 中的脚本是历史研究材料，不是 Atropos 的标准训练入口。
+按[项目级职责](PROJECT_BOUNDARIES.md)，quant_etl 生产样本与特征，Hephaestus-Forge 训练、验证并导出模型。Atropos 负责推理与回测，兼容外部预测文件，不启动训练或加载训练检查点。保留在 `archive/legacy_scripts/research/training/` 中的脚本是历史研究材料，不是 Atropos 的标准训练入口。
 
 ## 2. 架构目标
 
@@ -31,14 +33,15 @@ Hephaestus-Forge 负责特征生成、模型训练、检查点和预测生产。
 | 研究阶段可独立重跑 | 阶段一、阶段二和阶段三通过带校验的每日文件交接 |
 | 研究结果可审计 | 每阶段记录配置、输入数据、代码、上游阶段和产物校验值 |
 | 兼容现有任务 | 保留 `import atropos`、`python -m backtest`、`python run.py` 等入口 |
-| 训练边界清晰 | 训练与预测生产归 Hephaestus-Forge；Atropos 消费预测文件 |
+| 训练边界清晰 | quant_etl 生产数据，Forge 训练导出，Atropos 推理回测 |
 
 ## 3. 系统上下文图
 
 ```mermaid
 flowchart LR
     user[研究人员 / Agent]
-    hf[Hephaestus-Forge<br/>特征、训练、预测生产]
+    etl[quant_etl<br/>样本与特征]
+    hf[Hephaestus-Forge<br/>训练与模型导出]
     market[(本地行情数据)]
     pred[(外部预测文件)]
     atropos[Atropos<br/>事件驱动回测系统]
@@ -48,7 +51,9 @@ flowchart LR
     consumer[外部运维任务<br/>分数文件消费者]
 
     user -->|配置、启动、检查| atropos
-    hf -->|预测导出| pred
+    etl -->|已验收样本| hf
+    etl -->|推理特征| atropos
+    hf -->|发布模型| atropos
     market -->|CSV 行情| atropos
     pred -->|点时可用的预测| atropos
     atropos -->|JSON、HTML、指标| output
@@ -63,7 +68,7 @@ flowchart LR
 
 - **Atropos 内部**：配置、数据适配、验证、策略、组合、执行、风险、引擎和报告。
 - **外部输入**：市场数据、预测文件、板块数据、公司行为数据和检查点。
-- **外部系统**：Hephaestus-Forge、Windows 任务计划、人工研究流程和分数消费方。
+- **外部系统**：quant_etl、Hephaestus-Forge、Windows 任务计划、人工研究流程和分数消费方。
 - **不属于当前系统**：真实券商下单、账户凭据管理和在线训练服务。
 
 ## 4. 容器与模块图

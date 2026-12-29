@@ -1,5 +1,7 @@
 # 文档索引
 
+[排序一期交付路径](ranker/DELIVERY.md)列出三个项目的本地输出、只读输入、版本和验收要求。
+
 Agent 接手任务时，先阅读根目录的 [`AGENTS.md`](../AGENTS.md)。其中规定了
 必须遵守的项目约束和推荐阅读顺序。
 
@@ -17,6 +19,8 @@ Agent 接手任务时，先阅读根目录的 [`AGENTS.md`](../AGENTS.md)。其�
 | [`RECALL_EVALUATION.md`](RECALL_EVALUATION.md) | 召回策略效果考核，含单路命中、自然扩容、固定预算增量召回率和评审模板 |
 | [`recall/README.md`](recall/README.md) | 召回策略索引，链接到效果汇总、评价口径、共性经验和各策略计算说明 |
 | [召回策略需求池](recall/README.md#召回策略需求池) | 按期查阅研究假设、输入依赖、PIT 风险和研究状态 |
+| [排序模型索引](ranker/README.md) | [一期需求](ranker/DEMAND_P1.md)、样本与特征、训练导出、Engine 推理、Top N 排序评价和回测 |
+| [排序回测指标](ranker/EVALUATION.md) | [字段契约](ranker/REPORT_SCHEMA.md)、[页面规范](ranker/REPORT_DESIGN.md)、[排序报告技能](https://github.com/52Pig/AweKit/blob/0ba0bfe0246febba9a641802b0c4a4d741e55947/skills/quant/ranker-backtest-report/SKILL.md) |
 | [`CHANGELOG.md`](CHANGELOG.md) | 未发布和历史变更记录 |
 
 项目根目录的 [`README.md`](../README.md) 是面向使用者的概览和快速开始。

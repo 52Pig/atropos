@@ -268,6 +268,8 @@ rank/backtest/backtest.json
 
 阶段二网页报告位于 `rank/report.html`，详情按 `rank/reports/ranker/<模型名>/<版本>/report.html` 归档。
 
+上述路径适用于既有流水线。[排序一期独立报告](ranker/REPORT_SCHEMA.md)计划从 `output/rank_pipeline/{model_id}/runs/{run_id}/rank/report.html` 打开。新克隆的仓库不含运行数据，须本地生成或恢复已核验的版本。
+
 ### 阶段三：仓位模型
 
 阶段三读取阶段二标记为 `selected=true` 的股票和评分。默认模型用 softmax 将分数转换成仓位，遵守单股上限，剩余部分写入 `CASH`。

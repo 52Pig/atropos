@@ -1,5 +1,7 @@
 # 因子研究流程使用说明
 
+本页路径属于联合流水线。排序一期使用 [Atropos 冻结池与独立运行目录](ranker/DELIVERY.md)，召回阶段只导出排序前成员和来源信息，不写模型训练包或独立排序报告。
+
 本文解释三阶段因子研究程序的输入、运行顺序、结果文件和时间边界。它适合第一次使用这套流程的研究人员。
 
 评估一条通道能否在固定候选预算下提高达标股覆盖率时，请使用[召回策略效果考核与评估明细](RECALL_EVALUATION.md)中的增量召回率和评审模板。
@@ -176,6 +178,8 @@ python -m backtest.recall_pipeline status --config config\recall_pipeline.local.
 - **组合回测统计**：在有交易成本、涨跌停、成交约束和 T+1 规则的 Atropos 引擎里运行。收益率、年化收益、Sharpe、最大回撤应以这里的回测结果为准。
 
 ## 阶段二看什么
+
+阶段二下游排序模型使用[独立的排序评价标准](ranker/EVALUATION.md)和[报告契约](ranker/REPORT_SCHEMA.md)。现有阶段概览仅作为入口。新增排序报告按此规范开发，召回报告仅评估上游候选。
 
 阶段二默认只读取阶段一中 `status=published` 的因子每日高分候选，合并重复股票，按配置的选择模型排序，并保存每日评分、排名、来源因子和是否入选 Top-N。默认模型是候选因子 z-score 的等权平均。`selection_factor_scope` 可以显式改为 `exploratory` 或 `all`，用于阶段二、三的实验。实际进入选股的因子状态和版本写入 `rank/model.json`。没有任何符合范围的因子时，阶段二会报错，阶段一产物保留。
 

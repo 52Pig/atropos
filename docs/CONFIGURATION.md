@@ -1,5 +1,7 @@
 # Configuration contract
 
+For the [Stage 2 design](ranker/DELIVERY.md), configure explicit local paths to the dated inference manifest and the model release manifest. Resolve output relative to the owning repository root. Never infer a version from directory order. These are design requirements, not existing CLI options.
+
 Atropos runs are controlled by JSON files in `config/`. The JSON file is the
 source of truth for a run; Python code should not contain a second hidden set
 of paths or trading parameters.

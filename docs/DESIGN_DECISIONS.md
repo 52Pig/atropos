@@ -46,8 +46,9 @@ avoid look ahead.
 
 **Status:** accepted
 
-Hephaestus-Forge owns training and prediction production. Atropos loads
-external prediction exports and performs simulation. This keeps
+Under [project boundaries](PROJECT_BOUNDARIES.md), quant_etl supplies features and samples.
+Hephaestus-Forge trains and exports models. Atropos owns inference and simulation
+and supports external prediction exports. This keeps
 online or research backtests from silently launching expensive or stateful
 training work. The repository's retained `archive/legacy_scripts/research/training/` files
 are historical experiments rather than the current training entry point.

@@ -1,6 +1,8 @@
 # Atropos
 
-Atropos is a local research and event-driven backtesting system for China A-share strategies. It simulates portfolio decisions, A-share execution constraints, transaction costs, T+1 settlement, risk limits, and performance reporting. Hephaestus-Forge produces model predictions, and Atropos consumes its external prediction exports. Training scripts remain historical research material and are not part of the supported backtest workflow.
+[Stage 2 directory layout and rerun rules](docs/ranker/INFERENCE.md#排序输出目录) cover local pools and model runs under `output/rank_pipeline/`. See the [handoff contract](docs/ranker/DELIVERY.md) for training and inference inputs. Existing pipeline runs retain their original paths.
+
+Atropos is a local research and event-driven backtesting system for China A-share strategies. It simulates portfolio decisions, A-share execution constraints, transaction costs, T+1 settlement, risk limits, and performance reporting. Under the [project boundaries](docs/PROJECT_BOUNDARIES.md), quant_etl produces samples and features, Hephaestus-Forge trains and exports models, and Atropos owns inference and backtesting with support for external prediction files. Training scripts remain historical research material and are not part of the supported backtest workflow.
 
 ## Quick start
 
