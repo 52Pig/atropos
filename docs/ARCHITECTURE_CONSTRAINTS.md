@@ -1,5 +1,7 @@
 # 架构约束与工程契约
 
+按[跨项目边界](PROJECT_BOUNDARIES.md)执行产物归属。排序一期从外部只读加载已验收的无标签输入和 Engine，禁止复制监督目录到推理入口。所有新增运行产物落在生产项目的 `output/`，不进入版本库。
+
 本文档定义 Atropos 必须遵守的工程约束，保护回测有效性、可复现性、系统边界和后续维护安全。
 
 ```mermaid
@@ -57,7 +59,7 @@ flowchart LR
 
 ## C-006：训练边界
 
-**规则：** Atropos consumes external prediction files; standard backtest commands do not train models, load training checkpoints, or start training subprocesses.
+**规则：** 所有开发遵守[项目级职责](PROJECT_BOUNDARIES.md)。quant_etl 产出样本和特征，Forge 负责训练、验证及模型导出。Atropos 负责发布模型推理与回测，兼容外部预测文件。任何入口均不得执行训练、读取训练检查点或启动训练子进程。
 
 **原因：** 训练属于 Hephaestus-Forge，拥有不同的算力、数据血缘和产物发布控制。
 

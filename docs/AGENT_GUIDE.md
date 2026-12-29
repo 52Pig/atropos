@@ -9,11 +9,10 @@ Atropos provides deterministic historical simulation for China A share
 strategies. It owns data adapters, strategy
 execution, portfolio state, simulated brokerage, risk controls, and reports.
 
-Hephaestus-Forge owns feature generation, model training, checkpoints, and
-prediction production. A change that starts training from Atropos, silently
-changes the prediction timing contract, or reads a training checkpoint as if it
-were a prediction table crosses the system boundary and needs an explicit
-design decision.
+Apply [project boundaries](PROJECT_BOUNDARIES.md) to every development task.
+quant_etl owns sample and feature datasets. Hephaestus-Forge trains, validates
+and exports models. Atropos performs inference and simulation, retains external
+prediction input support and enforces decision-time availability.
 
 The package trading path is simulated. Operational score exporters write
 files for external consumers; they do not place broker orders.
@@ -155,6 +154,8 @@ Known risks or follow ups:
 - Factor research outputs: `output/recall_pipeline/<pipeline>/<run>/recall|rank|portfolio/`.
 - Archived historical backtest artifacts: `output/archive/historical_results/`.
 - Fingerprinted three-stage factor research artifacts: `output/recall_pipeline/`.
+
+- For standalone Stage 2, follow the [local handoff contract](ranker/DELIVERY.md). Keep generated pools, predictions and evaluations under `output/rank_pipeline/`. Verify `git ls-files output` is empty before committing.
 - Factor research user manual: `docs/USER_GUIDE.md`.
 - Training experiments under `archive/legacy_scripts/research/training/` are
   historical material. They do not make training part of the supported workflow;

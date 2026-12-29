@@ -4,6 +4,10 @@
 
 - Implement N13-5258 Tail research selection with a 100-stock daily limit. Replay the frozen seven-route inputs and evaluate the eight-route pool at B=500 for 2016–2020 and 2021–2025. Publish `n13_5258_tail` v1.0.0 as the eighth route. Validate frozen routes without initializing market data or requiring live calculation scripts.
 
+- Add standalone ranking output helpers under `backtest.rank_output`. Share frozen pools across models and isolate each model's runs, predictions and evaluations under `output/rank_pipeline/`.
+
+- Document repository-local Stage 2 outputs and read-only handoff via versioned manifests. Keep generated files out of Git and preserve historical pipeline paths.
+
 - Implement the frozen N-12 H1 full-market route and evaluate it against the six-route baseline on 2021–2025 and the disjoint 2016–2020 historical interval. Correct capacity-matched random F1 to replace actual displaced baseline slots. Natural-expansion random Recall/F1 advantages are positive in both periods, while fixed B=500 results differ. Keep H1 unpublished because 2016–2020 predates the discovery period and does not establish forward out-of-sample performance.
 - Promote H1 to a pre-release shadow candidate without changing the published recall configuration. Add a label-free daily shadow adapter that snapshots the current minute partition, calendar and 121 daily-bar sessions, validates that adjustment factors do not use future actions, and records candidate/input hashes. Schedule the first run for the next trading session after market close.
 - Fix N-12 H1 candidate-universe alignment with v2 by excluding PIT ST, zero-volume, unknown-status, and under-20-session listings before cross-sectional ranking. Re-run 2021–2025 and 2016–2020 evaluations. Effective candidate coverage rises to 99.37 and 98.87 per day, and both filtered reports show positive random F1 and fixed-budget Recall advantages.
