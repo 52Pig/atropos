@@ -2,6 +2,10 @@
 
 ## v2 探索记录
 
+### R-21 去年同月份涨停回捞
+
+**结论：研究增量为正，暂不作正式准入决定。** 合格 PIT 候选覆盖与 v2 标签覆盖已对齐（R-21 99.722%，三路基线 99.778%），1,207 个成熟日上 B=500 合并 Precision/Recall/F1 为 16.405%/9.316%/10.662%，基线为 16.620%/7.238%/9.154%。等数量随机扩容命中优势 +0.861 只/日（95% CI [+0.386,+1.362]），Recall 优势 +0.191 pp（[+0.106,+0.289]），F1 额外贡献 +0.180 pp（[+0.090,+0.275]）。合并 Precision 下降 0.215 pp，略高于尚未冻结的 0.2 pp 建议线。双方共同填满 B=500 的日期为 0，固定替换为 NA。分钟事件输入仍缺未观测 PIT 股票日分母，特殊规则例外及供应商修订链未独立核实，不能把本次研究结果当完整事件覆盖或正式上线证据。完整结果和输出路径见 [R-21 研究页](same_month_limit_up_recall.md)。
+
 ### R-02 隐性吸筹代理
 
 **结论：R-02 当前版本不准入上线，暂停继续调参。** 2021–2025 共 1,207 个成熟评价日，R-02B 主版本单路日均 8.73 只、Precision 13.79%、Recall 0.181%、Lift 0.968；加入现有三路基线后日均 272.16 只、Precision 16.55%、Recall 7.403%、F1 9.278%。主版本平均新增 8.01 只，独有 Precision 13.29%，等数量随机命中优势 -0.064 只/日，95% CI [-0.144, +0.019]，Recall 随机优势区间也跨零。R-02A、R-02C、R-02D 同样未证明超过随机扩容，R-02D 的大幅扩容主要稀释合并池质量。完整结果见[R-02 设计与回测](hidden_accumulation_proxy.md)。
@@ -243,3 +247,11 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 ### R-19 final closure
 
 The complete R-19 family is closed after 2016-2020 independent validation. No route is published, grey-released, or approved for production. The frozen 0.75 yesterday-state route failed to reproduce its in-sample advantage, with random hit-count and random-F1 intervals crossing zero. Static total volatility remains a documented historical control only and is not an approved recall route. See [R-19 design and evaluation](volatility_expansion.md).
+
+### R-21/R-22/R-23 review update
+
+R-21 is retained at P2 for additional seasonality and event-coverage validation. The 2021–2025 B=500 study showed positive random-expansion increments, but `other_months` was not evaluated and minute-derived event coverage/rule exceptions remain unresolved.
+
+R-22 is the P0 research focus. The measured F010 percentile-rank route and F008 reverse route are priority candidates, with F006 reverse as a joint-validation route. F010 implementation used `RankPct`, while the registered formula specifies raw cross-sectional `Rank`, so strict-original and ablation results must be reviewed before further candidate runs. No R-22 route is admitted.
+
+R-23's moving-average convergence recall direction is stopped after all nine computable routes failed to beat equal-count random hit expansion. Its factor calculations remain archived as possible future ranker material.

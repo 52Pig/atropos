@@ -26,6 +26,7 @@ atropos-run-recall = "backtest.run_recall:main"
 atropos-run-rank = "backtest.run_rank:main"
 atropos-run-portfolio = "backtest.run_portfolio:main"
 atropos-recall-pipeline = "backtest.recall_pipeline.cli:main"
+atropos-r21-limitup-research = "backtest.recall_pipeline.r21_same_month_limitup_research:main"
 atropos-model-backtest = "backtest.model_backtest:main"
 
 [tool.setuptools.packages.find]
