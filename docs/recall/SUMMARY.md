@@ -243,3 +243,11 @@ G0 → G2 的 Precision 和 Recall 在 2021—2025 每年都下降。Precision/R
 ### R-19 final closure
 
 The complete R-19 family is closed after 2016-2020 independent validation. No route is published, grey-released, or approved for production. The frozen 0.75 yesterday-state route failed to reproduce its in-sample advantage, with random hit-count and random-F1 intervals crossing zero. Static total volatility remains a documented historical control only and is not an approved recall route. See [R-19 design and evaluation](volatility_expansion.md).
+
+### R-21/R-22/R-23 review update
+
+R-21 is retained at P2 for additional seasonality and event-coverage validation. The 2021–2025 B=500 study showed positive random-expansion increments, but `other_months` was not evaluated and minute-derived event coverage/rule exceptions remain unresolved.
+
+R-22 is the P0 research focus. The measured F010 percentile-rank route and F008 reverse route are priority candidates, with F006 reverse as a joint-validation route. F010 implementation used `RankPct`, while the registered formula specifies raw cross-sectional `Rank`, so strict-original and ablation results must be reviewed before further candidate runs. No R-22 route is admitted.
+
+R-23's moving-average convergence recall direction is stopped after all nine computable routes failed to beat equal-count random hit expansion. Its factor calculations remain archived as possible future ranker material.

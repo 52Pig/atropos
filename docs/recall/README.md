@@ -54,6 +54,7 @@
 | 龙虎榜、竞价与异动 R-15 | [详细设计 v0.3.1](leaderboard_auction_anomaly.md) | 第三轮研究设计有条件通过；策略未冻结；逐路数据审计中；未回测 |
 | 成交集中度突变 R-20 | [设计与历史评价](intraday_amount_concentration.md) | 当前版本归档、暂停调参；相对等数量随机扩容未证明有优势，仅保留分层线索 |
 | 日内价格弹性 R-18 | [设计与评价 v0.5.1](intraday_price_elasticity.md) | OLS v1.0.0 按用户决定纳入正式召回配置；Pearson 保留探索；自然扩容下精度低于动量基线 |
+| R-23 均线收敛与价量双收敛 | [设计与探索性评价](ma_convergence_factors.md) | 停止当前召回方向；因子仅保留为未来排序研究素材 |
 | 缩量止跌 `sell_pressure_decay` | [详细设计 v0.6](sell_pressure_decay.md) | 研究结题；当前系列暂停调参，不上线 |
 | 放量承接 `sell_pressure_absorption` | [详细设计 v0.4](sell_pressure_absorption.md) | 研究结题；撤回 G11 保留建议，全系列暂停 |
 | 日内波动率效应基础验证 R-17 | [设计、计算与评估结果](intraday_volatility_effect.md) | 历史探索完成，五路不准入上线；早盘下跌与 G0 作为同类候选 |
