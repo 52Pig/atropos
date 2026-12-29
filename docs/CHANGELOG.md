@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- 补齐 R-21 早期同月实验与 R-23 均线收敛研究的审计脚本、测试和文档。九路发布配置保持不变。
+
 - 排序一期记录 _002 全市场预训练限定验收。八路冻结池仍有 753 股次未对齐，专项训练和实时推理未开放。
 
 - Evaluate N-08 LightGBM and N-14 genetic programming separately against eight published routes over 1,207 mature dates. Publish the ten-feature N-08 v1.1.0 as route nine after local Engine replay over 2,430 sessions (2016–2025). Forward validation remains pending. Stop N-14 v1.
