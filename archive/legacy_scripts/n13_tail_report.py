@@ -49,7 +49,11 @@ def audit(period, run):
         not (run / "audit.json").exists() and not (root / "manifest.json").exists(),
         "already audited",
     )
-    factors = [x for x in read(CONFIG)["recall_pipeline"]["factors"] if x["status"] == "published"]
+    factors = [
+        x
+        for x in read(CONFIG)["recall_pipeline"]["factors"]
+        if x["status"] == "published" and x["name"] != NAME
+    ]
     routes = [x["name"] for x in factors]
     check(routes == read(SOURCE / "independent500_5353/plan.json")["routes"], "baseline changed")
     files = {}

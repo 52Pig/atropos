@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Publish N13 v2.0.1 from a 21-session PIT window and reuse the 2000?2025 eight-route catalog by date range. Keep v1 replay and reports. R21 signals for 2000 use daily 1999 events without minute-count verification.
+
 - Implement N13-5258 Tail research selection with a 100-stock daily limit. Replay the frozen seven-route inputs and evaluate the eight-route pool at B=500 for 2016–2020 and 2021–2025. Publish `n13_5258_tail` v1.0.0 as the eighth route. Validate frozen routes without initializing market data or requiring live calculation scripts.
 
 - Add standalone ranking output helpers under `backtest.rank_output`. Share frozen pools across models and isolate each model's runs, predictions and evaluations under `output/rank_pipeline/`.

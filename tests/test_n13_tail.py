@@ -79,6 +79,7 @@ def test_published_tail_uses_catalog_without_loading_market_data(tmp_path, monke
         published = [f for f in factors if f.get("status") == "published"]
         assert len(published) == 8
         assert published[-1]["name"] == "n13_5258_tail"
+        assert published[-1]["version"] == "2.0.1"
         assert published[-1]["params"] == {"top_k": 100, "candidate_source": "baseline_catalog"}
         return {"status": "validated"}
 
@@ -86,3 +87,164 @@ def test_published_tail_uses_catalog_without_loading_market_data(tmp_path, monke
     monkeypatch.setattr(cli, "RecallPipelineRunner", lambda *_: pytest.fail("unexpected runner"))
     assert cli.main(["baseline-check", "--config", str(path)]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "validated"
+
+
+def test_independent_tail_small_universe_missing_st_ties_and_cap():
+    from recall.recall_n13_tail import independent_tail
+
+    symbols = [f"{i:06d}" for i in range(105, 0, -1)]
+    bars = np.ones((21, len(symbols), 7))
+    tradable = np.ones(len(symbols), dtype=bool)
+    tradable[-1] = False
+    bars[1, -2, 0] = np.nan
+    bars[10, -3, 5] = 0
+    bars[12, -4, 1] = 0.5
+    result = independent_tail(bars, symbols, tradable)
+    assert list(result) == [f"{i:06d}" for i in range(5, 105)]
+    assert independent_tail(bars[:, ::-1], symbols[::-1], tradable[::-1]) == result
+    assert independent_tail(bars, symbols, ~np.ones_like(tradable)) == {}
+
+
+def test_independent_tail_pit_window_and_adjustment():
+    from recall.recall_n13_tail import rank_sessions
+
+    sessions = []
+    for i in range(22):
+        values = np.ones((3, 8))
+        values[:, 1] += [0.1, 0.2, 0.3]
+        values[:, 2] -= [0.01, 0.02, 0.03]
+        sessions.append((i, "", ["000001", "000002", "000003"], values))
+    assert rank_sessions(sessions[:20]) == {}
+    before = rank_sessions(sessions[:21])
+    sessions[21][3][:] = np.nan
+    assert before == rank_sessions(sessions[:21])
+    assert rank_sessions(sessions) == {}
+    sessions[4][3][:, :4] *= 2
+    sessions[4][3][:, 6] /= 2
+    assert rank_sessions(sessions[:21]) == before
+    sessions[2] = (2, "", ["000001", "000002"], sessions[2][3][:2])
+    assert set(rank_sessions(sessions[:21])) == {"000001", "000002"}
+    with pytest.raises(ValueError):
+        rank_sessions(sessions[:20] + [sessions[19]])
+
+
+def test_independent_from_raw_partitions_only(tmp_path):
+    import json
+    from datetime import date, timedelta
+
+    from recall.recall_n13_tail import generate_independent
+
+    days = [date(2023, 1, 2) + timedelta(days=i) for i in range(22)]
+    (tmp_path / "2023").mkdir()
+    for day in days[:21]:
+        key = day.strftime("%Y%m%d")
+        info = dict(
+            trade_date=key,
+            feature_cutoff="after_close",
+            adjustment_weight=1,
+            front_adjusted=False,
+            adjustment_basis_uses_future_actions=False,
+            historical_name_status="available",
+            name="A",
+            name_available_date=key,
+            name_as_of_date=key,
+        )
+        records = {}
+        for i, changes in enumerate(({}, {"name": "ST A"}, {"name_available_date": "20250101"})):
+            records[f"{i + 1:06d}"] = {
+                "i": {**info, **changes},
+                "d": [[key + "150000", 10, 10, 11, 9, 1, 1]],
+            }
+        path = tmp_path / "2023" / f"hs_quant_base_{key}.json"
+        path.write_text(json.dumps(records), encoding="utf8")
+    stream = generate_independent(tmp_path, days)
+    assert all(next(stream)[1] == {} for _ in range(20))
+    assert list(next(stream)[1]) == ["000001"]
+    with pytest.raises(FileNotFoundError):
+        next(stream)
+
+
+def _pit_record(key, **overrides):
+    info = dict(
+        trade_date=key,
+        feature_cutoff="after_close",
+        adjustment_weight=1,
+        front_adjusted=False,
+        adjustment_basis_uses_future_actions=False,
+        historical_name_status="available",
+        name="A",
+        exchange="BSE",
+        name_available_date=key,
+        name_as_of_date=key,
+        adjustment_anchor_date=key,
+    )
+    return {"i": {**info, **overrides}, "d": [[key + "150000", 10, 10, 11, 9, 1, 1]]}
+
+
+def _partition(tmp_path, key, rows):
+    import json
+
+    path = tmp_path / key[:4] / f"hs_quant_base_{key}.json"
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(rows), encoding="utf8")
+    return path
+
+
+def test_same_day_bse_duplicates_are_removed_before_ranking(tmp_path):
+    from recall.recall_n13_tail import read_session
+
+    key = "20220510"
+    rows = {
+        "920167": _pit_record(key),
+        "839167": _pit_record(key),
+        "600001": _pit_record(key, exchange="SSE"),
+    }
+    assert read_session(_partition(tmp_path, key, rows))[2] == ["839167", "600001"]
+    rows["920167"]["d"][0][5] = 3
+    assert read_session(_partition(tmp_path, key, rows))[2] == ["600001"]
+    del rows["839167"]
+    assert read_session(_partition(tmp_path, key, rows))[2] == ["920167", "600001"]
+
+
+@pytest.mark.parametrize("time", ["20220511100000", "20220510150001", "20220509145900"])
+def test_future_or_cross_session_minutes_rejected(tmp_path, time):
+    from recall.recall_n13_tail import read_session
+
+    row = _pit_record("20220510")
+    row["d"][0][0] = time
+    with pytest.raises(ValueError, match="minute timestamp"):
+        read_session(_partition(tmp_path, "20220510", {"839167": row}))
+
+
+def test_no_retroactive_metadata_or_forward_adjustment(tmp_path):
+    from recall.recall_n13_tail import read_session
+
+    key = "20220510"
+    row = _pit_record(key, name_as_of_date="20220511")
+    assert read_session(_partition(tmp_path, key, {"839167": row}))[3][0, 7] == 0
+    row["i"]["adjustment_anchor_date"] = "20220511"
+    with pytest.raises(ValueError, match="adjustment anchor"):
+        read_session(_partition(tmp_path, key, {"839167": row}))
+    row = _pit_record(key, adjustment_basis_uses_future_actions=True)
+    with pytest.raises(ValueError, match="future actions"):
+        read_session(_partition(tmp_path, key, {"839167": row}))
+
+
+def test_future_file_and_post_close_vendor_mutation_cannot_change_T(tmp_path):
+    from itertools import islice
+    import pandas as pd
+    from recall.recall_n13_tail import generate_independent
+
+    days = [d.date() for d in pd.bdate_range("2022-03-01", periods=22)]
+    for day in days:
+        key = day.strftime("%Y%m%d")
+        _partition(tmp_path, key, {"839167": _pit_record(key)})
+    original = list(generate_independent(tmp_path, days[:21]))[-1][1]
+    assert list(original) == ["839167"]
+    future = days[21].strftime("%Y%m%d")
+    _partition(tmp_path, future, {"invalid": None}).write_text("invalid", encoding="utf8")
+    key = days[20].strftime("%Y%m%d")
+    row = _pit_record(key, post_close={"daily_volume": -99, "bar_high": 999}, industry_name="X")
+    _partition(tmp_path, key, {"839167": row})
+    actual = list(islice(generate_independent(tmp_path, days), 21))[-1][1]
+    assert actual == original

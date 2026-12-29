@@ -16,12 +16,11 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from recall.recall_n12_h1_range_expansion import COMPONENTS, _features, _rank_day, rejection_reason
 from .n12_h1_recall_route import (
-    COMPONENTS,
     ROUTE,
     ROUTE_VERSION,
     _candidate_logic_sha256,
-    _rank_day,
     _write_holdings,
 )
 from .r21_same_month_limit_up import (
@@ -168,19 +167,13 @@ def _history_panel(snapshot_paths: list[Path], signal_day: date) -> pd.DataFrame
     for symbol, bars in panel.groupby("symbol", sort=False):
         if bars["date"].eq(signal_day.isoformat()).sum() != 1:
             continue
-        features = _features_for_shadow(bars)
+        features = _features(bars)
         row = features[features["date"].dt.date.eq(signal_day)]
         if not row.empty:
             record = {"symbol": symbol, "volume": row.iloc[0]["volume"]}
             record.update({name: row.iloc[0][name] for name in COMPONENTS})
             signal_rows.append(record)
     return pd.DataFrame(signal_rows)
-
-
-def _features_for_shadow(bars: pd.DataFrame) -> pd.DataFrame:
-    from .n12_h1_recall_route import _features
-
-    return _features(bars)
 
 
 def run_shadow(
@@ -244,15 +237,7 @@ def run_shadow(
         listed = listing_dates.get(symbol)
         first_session = bisect.bisect_left(calendar, listed) if listed is not None else None
         age = calendar_index[signal_day] - first_session if first_session is not None else None
-        reason = None
-        if st_status is None:
-            reason = "unknown_st_status"
-        elif st_status:
-            reason = "st"
-        elif not math.isfinite(float(row["volume"])) or float(row["volume"]) <= 0:
-            reason = "zero_volume"
-        elif age is None or age < 20:
-            reason = "young_or_unknown_listing_age"
+        reason = rejection_reason(st_status, row["volume"], age)
         if reason:
             rejected[reason] = rejected.get(reason, 0) + 1
             continue

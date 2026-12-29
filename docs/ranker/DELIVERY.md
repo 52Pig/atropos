@@ -206,9 +206,13 @@ release = verify_release(manifest_path, expected_fingerprint, view="H")
 for day in release.iter_batches(fold, split, scope="market", chunk_rows=128):
     if day.member_count == 0:
         continue
-    x, x_valid = gather_checked(day, columns=release.view.feature_ids,
-                                cache=bounded_cache, index_mmap_mode=None,
-                                allow_pickle=False)
+    x, x_valid = gather_checked(
+        day,
+        columns=release.view.feature_ids,
+        cache=bounded_cache,
+        index_mmap_mode=None,
+        allow_pickle=False,
+    )
     y, valid, at = read_targets_checked(day)
     mask = (valid == 1) & (at >= 0) & (at < cutoff_us[split])
     safe_y = np.where(mask, y, 0).astype(np.float32)

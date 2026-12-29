@@ -11,13 +11,10 @@ import argparse
 import csv
 import hashlib
 import json
-import math
 import shutil
 from collections import defaultdict
-import bisect
 import gzip
 from datetime import date, datetime, timezone
-from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
 try:
@@ -26,7 +23,20 @@ except ImportError:  # pragma: no cover
     orjson = None
 
 from .storage import write_csv, write_json
-from execution.market_rules import price_limit_ratio
+from recall.recall_r21_same_month_limit_up import (
+    LISTING_INITIAL_SESSIONS,
+    RULE_VERSION,
+    ROUTE_VERSION,
+    _board_ratio,
+    _event_row,
+    _event_stats as _event_stats,
+    _limit_price,
+    _listing_age,
+    _st_status_on,
+    _rank_candidates as _rank_candidates,
+    _minute_ohlc as _minute_ohlc,
+    rank_variants,
+)
 
 ROUTE_NAMES = (
     "r21_same_month_limit_up",
@@ -34,9 +44,6 @@ ROUTE_NAMES = (
     "r21_other_months",
     "r21_other_months_excluding_same_month",
 )
-ROUTE_VERSION = "0.4.0"
-RULE_VERSION = "board_ratio_v2"
-LISTING_INITIAL_SESSIONS = 5
 HOLDING_FIELDS = [
     "date",
     "symbol",
@@ -155,19 +162,6 @@ def _trade_date(path: Path) -> date:
     return date(int(token[:4]), int(token[4:6]), int(token[6:]))
 
 
-def _board_ratio(symbol: str, trade_day: date) -> tuple[str, Decimal]:
-    code = symbol[:6]
-    if code.startswith(("688", "689")):
-        board = "star"
-    elif code.startswith(("300", "301", "302")):
-        board = "chinext"
-    elif code.startswith(("4", "8", "92")):
-        board = "beijing"
-    else:
-        board = "main"
-    return board, Decimal(str(price_limit_ratio(code, trade_day)))
-
-
 def _load_listing_dates(references_root: Path) -> tuple[dict[str, date], list[dict]]:
     listing_dates: dict[str, date] = {}
     fingerprints = []
@@ -215,72 +209,6 @@ def _load_st_timeline(status_path: Path) -> tuple[dict[str, list[tuple[date, boo
     return timeline, _sha256(status_path)
 
 
-def _st_status_on(
-    timeline: dict[str, list[tuple[date, bool]]], symbol: str, day: date
-) -> bool | None:
-    changes = timeline.get(symbol)
-    if not changes:
-        return None
-    position = bisect.bisect_right(changes, (day, True)) - 1
-    return changes[position][1] if position >= 0 else None
-
-
-def _listing_age(
-    calendar: list[date], listing_dates: dict[str, date], symbol: str, day: date
-) -> int | None:
-    listed = listing_dates.get(symbol)
-    if listed is None:
-        return None
-    first_session = bisect.bisect_left(calendar, listed)
-    position = bisect.bisect_left(calendar, day)
-    if first_session >= len(calendar) or position >= len(calendar) or calendar[position] != day:
-        return None
-    return position - first_session
-
-
-def _limit_price(pre_close: float, ratio: Decimal) -> float:
-    value = (Decimal(str(pre_close)) * (Decimal("1") + ratio)).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
-    )
-    return float(value)
-
-
-def _minute_ohlc(info: dict, rows: list[list]) -> tuple[float | None, float | None, int]:
-    post_close = info.get("post_close") or {}
-    weight = info.get("adjustment_weight")
-    try:
-        weight = float(weight)
-    except (TypeError, ValueError):
-        return None, None, 0
-    if not math.isfinite(weight) or weight <= 0:
-        return None, None, 0
-    values = []
-    highs = []
-    last_timestamp = None
-    for row in rows:
-        if len(row) < 4:
-            continue
-        try:
-            timestamp = str(row[0])
-            close = float(row[2]) / weight
-            high = float(row[3]) / weight
-        except (TypeError, ValueError):
-            continue
-        values.append(close)
-        highs.append(high)
-        last_timestamp = timestamp
-    day = str(info.get("trade_date") or "")
-    if not values or last_timestamp != f"{day}150000":
-        return None, None, 0
-    expected_close = post_close.get("bar_close")
-    expected_high = post_close.get("bar_high")
-    if expected_close is not None and abs(values[-1] * weight - float(expected_close)) > 0.02:
-        return None, None, 0
-    if expected_high is not None and abs(max(highs) * weight - float(expected_high)) > 0.02:
-        return None, None, 0
-    return values[-1], max(highs), len(values)
-
-
 def _partition_paths(input_root: Path, start_year: int, end_year: int) -> list[Path]:
     paths = []
     for year in range(start_year, end_year + 1):
@@ -299,78 +227,6 @@ def _load_trading_calendar(path: Path) -> list[date]:
     if not days or days != sorted(set(days)):
         raise ValueError(f"Trading calendar must contain unique sorted sessions: {path}")
     return days
-
-
-def _event_row(
-    symbol: str,
-    info: dict,
-    rows: list[list],
-    day: date,
-    listing_age: int | None,
-    st_timeline: dict[str, list[tuple[date, bool]]],
-) -> dict | None:
-    if (
-        listing_age is None
-        or listing_age < LISTING_INITIAL_SESSIONS
-        or _st_status_on(st_timeline, symbol, day) is not False
-    ):
-        return None
-    post_close = info.get("post_close") or {}
-    pre_close = post_close.get("pre_close")
-    try:
-        pre_close = float(pre_close)
-        adjustment_weight = float(info.get("adjustment_weight"))
-    except (TypeError, ValueError):
-        return None
-    if not math.isfinite(adjustment_weight) or adjustment_weight <= 0 or pre_close <= 0:
-        return None
-    pre_close /= adjustment_weight
-    close, high, minute_count = _minute_ohlc(info, rows)
-    if close is None or high is None or minute_count < 100:
-        return None
-    board, ratio = _board_ratio(symbol, day)
-    limit_up = _limit_price(pre_close, ratio)
-    if close < limit_up:
-        return None
-    return {
-        "symbol": symbol,
-        "date": day,
-        "board": board,
-        "limit_up_price": limit_up,
-        "pre_close": pre_close,
-        "close": close,
-        "high": high,
-        "source_type": "minute_derived_board_rule",
-        "rule_version": RULE_VERSION,
-        "minute_count": minute_count,
-    }
-
-
-def _event_stats(events: dict[tuple[int, int], dict[str, list[dict]]], year: int, month: int):
-    same = events.get((year - 1, month), {})
-    other: dict[str, list[dict]] = defaultdict(list)
-    for (event_year, event_month), rows in events.items():
-        if event_year == year - 1 and event_month != month:
-            for symbol, values in rows.items():
-                other[symbol].extend(values)
-    return same, other
-
-
-def _rank_candidates(stats: dict[str, list[dict]], mode: str, limit: int = 100):
-    ranking = []
-    for symbol, values in stats.items():
-        if not values:
-            continue
-        dates = sorted(value["date"] for value in values)
-        count = len(values)
-        last = dates[-1]
-        if mode == "presence":
-            key = (-last.toordinal(), symbol)
-        else:
-            key = (-count, -last.toordinal(), symbol)
-        ranking.append((key, symbol, count, last))
-    ranking.sort(key=lambda item: item[0])
-    return [(symbol, float(count), last) for _, symbol, count, last in ranking[:limit]]
 
 
 def _write_route(path: Path, day: date, rows: list[tuple[str, float, date]], route: str) -> None:
@@ -485,7 +341,6 @@ def generate(
             continue
         if day > end:
             break
-        same, other = _event_stats(event_map, day.year, day.month)
         current_symbols = set()
         for raw_symbol, record in _iter_partition(path):
             symbol = str(raw_symbol)[:6].zfill(6)
@@ -509,13 +364,9 @@ def generate(
             if float(daily_volume or 0) <= 0:
                 continue
             current_symbols.add(symbol)
-        same = {symbol: values for symbol, values in same.items() if symbol in current_symbols}
-        other = {symbol: values for symbol, values in other.items() if symbol in current_symbols}
-        same_rows = _rank_candidates(same, "frequency")
-        presence_rows = _rank_candidates(same, "presence")
-        other_rows = _rank_candidates(other, "frequency")
-        excluded_other = {symbol: values for symbol, values in other.items() if symbol not in same}
-        excluded_rows = _rank_candidates(excluded_other, "frequency")
+        same_rows, presence_rows, other_rows, excluded_rows = rank_variants(
+            event_map, day, current_symbols.__contains__
+        )
         for route, rows in zip(ROUTE_NAMES, (same_rows, presence_rows, other_rows, excluded_rows)):
             _write_route(holdings_root / "holdings" / route / f"{day:%Y%m%d}.csv", day, rows, route)
         generated_days += 1
@@ -658,30 +509,18 @@ def generate_from_daily(
         (holdings_root / "holdings" / route).mkdir(parents=True, exist_ok=True)
     signal_days = [day for day in calendar if start <= day <= end]
     for day in signal_days:
-        same, other = _event_stats(events, day.year, day.month)
-        same = {
-            symbol: values
-            for symbol, values in same.items()
-            if day in availability.get(symbol, set())
-            and _listing_age(calendar, listing_dates, symbol, day) is not None
-            and _listing_age(calendar, listing_dates, symbol, day) >= LISTING_INITIAL_SESSIONS
-            and _st_status_on(st_timeline, symbol, day) is False
-        }
-        other = {
-            symbol: values
-            for symbol, values in other.items()
-            if day in availability.get(symbol, set())
-            and _listing_age(calendar, listing_dates, symbol, day) is not None
-            and _listing_age(calendar, listing_dates, symbol, day) >= LISTING_INITIAL_SESSIONS
-            and _st_status_on(st_timeline, symbol, day) is False
-        }
-        rows_by_route = (
-            _rank_candidates(same, "frequency"),
-            _rank_candidates(same, "presence"),
-            _rank_candidates(other, "frequency"),
-            _rank_candidates({s: v for s, v in other.items() if s not in same}, "frequency"),
-        )
-        for route, rows in zip(ROUTE_NAMES, rows_by_route):
+
+        def tradable(symbol, signal_day=day):
+            if signal_day not in availability.get(symbol, set()):
+                return False
+            age = _listing_age(calendar, listing_dates, symbol, signal_day)
+            return (
+                age is not None
+                and age >= LISTING_INITIAL_SESSIONS
+                and _st_status_on(st_timeline, symbol, signal_day) is False
+            )
+
+        for route, rows in zip(ROUTE_NAMES, rank_variants(events, day, tradable)):
             _write_route(holdings_root / "holdings" / route / f"{day:%Y%m%d}.csv", day, rows, route)
     outputs = {}
     for file in holdings_root.glob("holdings/*/*.csv"):

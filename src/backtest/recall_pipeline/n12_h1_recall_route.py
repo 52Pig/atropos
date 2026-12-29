@@ -16,6 +16,7 @@ import time
 import numpy as np
 import pandas as pd
 
+from recall.recall_n12_h1_range_expansion import COMPONENTS, _features, _rank_day, rejection_reason
 from .multi_route_metrics import compute as compute_multi_route_report
 from .r21_same_month_limit_up import _load_listing_dates, _load_st_timeline, _st_status_on
 
@@ -31,12 +32,6 @@ BASELINE_ROUTES = (
     "r21_other_months_excluding_same_month",
 )
 BAR_COLUMNS = ("date", "high", "low", "close", "volume", "adj_factor", "prev_close")
-COMPONENTS = (
-    "range_width_20d",
-    "range_width_60d",
-    "volatility_20d",
-    "amplitude",
-)
 
 
 def _sha256(path: Path) -> str:
@@ -47,52 +42,10 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _features(bars: pd.DataFrame) -> pd.DataFrame:
-    bars = bars.sort_values("date", kind="mergesort").copy()
-    bars["date"] = pd.to_datetime(bars["date"], errors="raise")
-    if bars["date"].duplicated().any():
-        raise ValueError("duplicate daily bars")
-    numeric = ["high", "low", "close", "volume", "adj_factor", "prev_close"]
-    for column in numeric:
-        bars[column] = pd.to_numeric(bars[column], errors="coerce")
-    adjusted_close = bars["close"] * bars["adj_factor"]
-    returns = adjusted_close.pct_change()
-    prior_high_20 = bars["high"].shift(1).rolling(20, min_periods=20).max()
-    prior_low_20 = bars["low"].shift(1).rolling(20, min_periods=20).min()
-    prior_high_60 = bars["high"].shift(1).rolling(60, min_periods=60).max()
-    prior_low_60 = bars["low"].shift(1).rolling(60, min_periods=60).min()
-    return pd.DataFrame(
-        {
-            "date": bars["date"],
-            "volume": bars["volume"],
-            "range_width_20d": prior_high_20 / prior_low_20 - 1,
-            "range_width_60d": prior_high_60 / prior_low_60 - 1,
-            "volatility_20d": returns.rolling(20, min_periods=20).std(),
-            "amplitude": (bars["high"] - bars["low"])
-            / bars["prev_close"].where(bars["prev_close"] > 0),
-        }
-    )
-
-
-def _rank_day(rows: list[dict[str, object]], top_k: int) -> list[dict[str, object]]:
-    frame = pd.DataFrame(rows)
-    if frame.empty:
-        return []
-    for component in COMPONENTS:
-        frame[component] = pd.to_numeric(frame[component], errors="coerce")
-    frame = frame.replace([np.inf, -np.inf], np.nan).dropna(subset=list(COMPONENTS)).copy()
-    if frame.empty:
-        return []
-    for component in COMPONENTS:
-        frame[f"pct_{component}"] = frame[component].rank(method="average", pct=True)
-    score_columns = [f"pct_{component}" for component in COMPONENTS]
-    frame["score"] = frame[score_columns].mean(axis=1)
-    frame = frame.sort_values(["score", "symbol"], ascending=[False, True], kind="mergesort")
-    return frame[["symbol", "score"]].head(top_k).to_dict("records")
-
-
 def _candidate_logic_sha256() -> str:
-    source = "\n".join(inspect.getsource(function) for function in (_features, _rank_day))
+    source = "\n".join(
+        inspect.getsource(function) for function in (_features, _rank_day, rejection_reason)
+    )
     return hashlib.sha256(source.encode("utf-8")).hexdigest()
 
 
@@ -258,15 +211,7 @@ def run(
                 if session_index is not None and first_session is not None
                 else None
             )
-            reject_reason = None
-            if st_status is None:
-                reject_reason = "unknown_st_status"
-            elif st_status:
-                reject_reason = "st"
-            elif not np.isfinite(float(row["volume"])) or float(row["volume"]) <= 0:
-                reject_reason = "zero_volume"
-            elif age is None or age < 20:
-                reject_reason = "young_or_unknown_listing_age"
+            reject_reason = rejection_reason(st_status, row["volume"], age)
             if reject_reason:
                 rejection_counts[reject_reason] = rejection_counts.get(reject_reason, 0) + 1
                 day_rejections = daily_rejections.setdefault(day, {})
