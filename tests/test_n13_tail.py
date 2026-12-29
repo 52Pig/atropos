@@ -77,10 +77,13 @@ def test_published_tail_uses_catalog_without_loading_market_data(tmp_path, monke
     def check(root, start, end, factors):
         assert Path(root) == tmp_path / "catalog"
         published = [f for f in factors if f.get("status") == "published"]
-        assert len(published) == 8
-        assert published[-1]["name"] == "n13_5258_tail"
-        assert published[-1]["version"] == "2.0.1"
-        assert published[-1]["params"] == {"top_k": 100, "candidate_source": "baseline_catalog"}
+        assert len(published) == 9
+        assert published[-1]["name"] == "n08_lightgbm"
+        assert published[-1]["version"] == "1.1.0"
+        assert published[-1]["params"]["candidate_source"] == "baseline_catalog"
+        assert published[-2]["name"] == "n13_5258_tail"
+        assert published[-2]["version"] == "2.0.1"
+        assert published[-2]["params"] == {"top_k": 100, "candidate_source": "baseline_catalog"}
         return {"status": "validated"}
 
     monkeypatch.setattr(cli, "validate_baseline_catalog", check)

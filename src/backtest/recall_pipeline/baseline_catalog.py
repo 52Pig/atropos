@@ -79,6 +79,9 @@ def validate_baseline_catalog(
                 errors.append("route_manifest status does not match configuration")
             if factor.get("version") and manifest.get("route_version") != factor.get("version"):
                 errors.append("route_manifest route_version does not match configuration")
+            model_hash = factor.get("params", {}).get("model_sha256")
+            if model_hash and model_hash != manifest.get("model_sha256"):
+                errors.append("route_manifest model fingerprint mismatch")
             holdings_root = route_root / "holdings"
             records = manifest.get("files", {})
             if not isinstance(records, dict):

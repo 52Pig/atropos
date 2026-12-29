@@ -150,6 +150,23 @@
         }
       },
       {
+        "script": "recall_n08_lightgbm",
+        "name": "n08_lightgbm",
+        "status": "published",
+        "version": "1.1.0",
+        "release": {
+          "released_at": "2026-12-29",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/n08_lightgbm_recall.md"
+        },
+        "params": {
+          "top_k": 100,
+          "candidate_source": "baseline_catalog",
+          "model_release": "../output/models/recall/n08_lightgbm/1.1.0/release.json",
+          "model_sha256": "2e99f172dc26ecbe5ec88d8f28f6297768c3a3df1d219a06df22d5585d2ac395"
+        }
+      },
+      {
         "script": "recall_reversal",
         "name": "reversal_5",
         "status": "exploratory",

@@ -36,8 +36,23 @@ def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
                 "status",
                 "review",
                 "baseline-check",
+                "rank-pool",
                 "r24-audit",
             ),
+        )
+        parser.add_argument(
+            "--rank-build", type=Path, help="Explicit quant_etl build for rank-pool"
+        )
+        mode = parser.add_mutually_exclusive_group()
+        mode.add_argument(
+            "--audit-targets",
+            type=Path,
+            help="Read-only frozen pool identity audit against a v2 directory",
+        )
+        mode.add_argument(
+            "--verify-pool",
+            action="store_true",
+            help="Compare the frozen research pool without replacing it",
         )
         parser.add_argument("--evaluation-dir", type=Path, help="v1.7 review input directory")
     parser.add_argument("--config", "-c", required=True, help="Recall pipeline JSON configuration")
@@ -47,7 +62,16 @@ def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
 
 
 def main(argv=None, phase: str | None = None) -> int:
-    args = build_parser(phase).parse_args(argv)
+    parser = build_parser(phase)
+    args = parser.parse_args(argv)
+    if phase is None:
+        if args.phase == "rank-pool":
+            if args.force or not args.rank_build or args.evaluation_dir:
+                parser.error(
+                    "rank-pool requires --rank-build and forbids --force or --evaluation-dir"
+                )
+        elif args.rank_build or args.verify_pool or args.audit_targets:
+            parser.error("Ranking options require rank-pool")
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -63,6 +87,18 @@ def main(argv=None, phase: str | None = None) -> int:
             return 0
         config = RecallPipelineConfig.from_json(args.config)
         selected_phase = phase or args.phase
+        if selected_phase == "rank-pool":
+            from ..rank_output import replay_pool
+
+            result = replay_pool(
+                config, Path(args.config), args.rank_build, args.verify_pool, args.audit_targets
+            )
+            print(json.dumps(result, indent=2))
+            return (
+                1
+                if result["alignment"].get("unmapped") or result["alignment"].get("outside_roster")
+                else 0
+            )
         if selected_phase == "baseline-check":
             if not config.baseline_catalog_root:
                 raise ValueError("baseline_catalog_root is required for baseline validation")
