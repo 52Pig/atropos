@@ -265,7 +265,7 @@ This review note predates the completed R-21 work. R21-D v0.4.0 is now published
 
 At the time of this review, F010 percentile and F008 reverse were research priorities and no route was admitted. This status was later superseded by the route-level confirmation and explicit release decision recorded in the current admission section above.
 
-R-23's moving-average convergence recall direction is stopped after all nine computable routes failed to beat equal-count random hit expansion. Its factor calculations remain archived as possible future ranker material.
+[R-23](ma_convergence_factors.md)'s moving-average convergence recall direction is stopped after all nine computable routes failed to beat equal-count random hit expansion. Its factor calculations remain archived as possible future ranker material.
 
 The R-22 v0.3.0 design pre-registered strict-original, ablation, combination, PIT/matching audit, route-level confirmation, and pooled Holm requirements. The later confirmation and user release decision are documented in the current R-22 section above.
 
