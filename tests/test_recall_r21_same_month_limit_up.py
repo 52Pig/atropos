@@ -106,3 +106,35 @@ def test_r21_adapter_reads_a_historical_multi_day_run_root(tmp_path):
     scores = factor.compute(["000001", "000002"], day, data_source=None)
 
     assert scores == {"000001": 3.0, "000002": 2.0}
+
+
+def test_direct_r21_d_uses_only_other_months_of_previous_year():
+    from recall.recall_r21_same_month_limit_up import rank_variants
+
+    prior = [{"date": date(2023, 3, 1)}]
+    events = {
+        (2023, 3): {"000001": prior, "000002": prior, "000003": prior},
+        (2023, 5): {"000001": [{"date": date(2023, 5, 1)}]},
+        (2024, 8): {"000002": [{"date": date(2024, 8, 1)}]},
+    }
+    rows = rank_variants(events, date(2024, 5, 6), lambda s: s != "000003")
+    assert rows[-1] == [("000002", 1.0, date(2023, 3, 1))]
+
+
+def test_daily_warmup_checks_calendar_reference_st_and_suspensions():
+    from recall.recall_r21_same_month_limit_up import prior_year_daily_events
+
+    days = [date(1999, 1, i) for i in range(4, 9)] + [date(1999, 1, i) for i in range(11, 15)]
+    rows = [[d.isoformat(), "sz.000001", "11.06", "10.05", "1", "0", "100"] for d in days]
+    rows[5][5] = "1"
+    rows[6][4] = "0"
+    rows[7][2] = "11.05"
+    events = prior_year_daily_events("000001", 2000, rows, days, days[0])
+    assert [e["date"] for e in events] == [days[-1]]
+    with pytest.raises(ValueError, match="prior-year dates"):
+        prior_year_daily_events("000001", 2000, rows[1:], days, days[0])
+    rows[-1][6] = "0"
+    assert not prior_year_daily_events("000001", 2000, rows, days, days[0])
+    rows[-1][0] = "2000-01-04"
+    with pytest.raises(ValueError, match="prior-year dates"):
+        prior_year_daily_events("000001", 2000, rows, days, days[0])

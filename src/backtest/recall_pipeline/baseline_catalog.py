@@ -46,10 +46,19 @@ def validate_baseline_catalog(
     routes = catalog.get("routes")
     if not isinstance(routes, dict):
         raise BaselineCatalogError(f"Baseline catalog routes must be an object: {catalog_path}")
+    if start_date > end_date:
+        raise BaselineCatalogError("Invalid baseline date range")
+    first, last = start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d")
     missing_routes: list[str] = []
     invalid_routes: dict[str, list[str]] = {}
     checked: dict[str, Any] = {}
     canonical_days: set[str] | None = None
+    source_path = root / "source_manifest.json"
+    if source_path.is_file():
+        source = json.loads(source_path.read_bytes())
+        if not isinstance(source.get("files"), dict):
+            raise BaselineCatalogError("Invalid source_manifest calendar")
+        canonical_days = {day for day in source["files"] if first <= day <= last}
     for factor in published_route_specs(published_factors):
         route = str(factor.get("name", "")).strip()
         declaration = routes.get(route)
@@ -76,19 +85,21 @@ def validate_baseline_catalog(
                 errors.append("route_manifest files must be an object")
                 records = {}
             manifest_days = {str(name)[:-4] for name in records if str(name).endswith(".csv")}
-            in_period = {
-                day
-                for day in manifest_days
-                if start_date.strftime("%Y%m%d") <= day <= end_date.strftime("%Y%m%d")
-            }
-            if len(in_period) != len(manifest_days):
-                errors.append("route_manifest contains files outside the requested period")
+            in_period = {day for day in manifest_days if first <= day <= last}
+            if not in_period:
+                errors.append("no signal dates in requested period")
+            if any(len(day) != 8 or not day.isdigit() for day in manifest_days) or len(
+                manifest_days
+            ) != len(records):
+                errors.append("unexpected route_manifest filename")
+            if manifest.get("signal_days", len(manifest_days)) != len(manifest_days):
+                errors.append("route_manifest signal_days mismatch")
             if canonical_days is None:
                 canonical_days = in_period
             elif in_period != canonical_days:
-                errors.append("route does not cover the same signal dates as other baseline routes")
+                errors.append("route does not cover the expected baseline signal dates")
             declared_days = declaration.get("signal_days", manifest.get("signal_days"))
-            if declared_days is not None and int(declared_days) != len(in_period):
+            if declared_days is not None and int(declared_days) != len(manifest_days):
                 errors.append("catalog signal_days does not match route_manifest files")
             for day_key in sorted(in_period):
                 relative = f"{day_key}.csv"
@@ -103,9 +114,7 @@ def validate_baseline_catalog(
                     errors.append(f"{route}: checksum mismatch for {relative}")
             if holdings_root.is_dir():
                 physical_days = {
-                    path.stem
-                    for path in holdings_root.glob("*.csv")
-                    if start_date.strftime("%Y%m%d") <= path.stem <= end_date.strftime("%Y%m%d")
+                    path.stem for path in holdings_root.glob("*.csv") if first <= path.stem <= last
                 }
                 if physical_days != in_period:
                     errors.append("holdings files do not match route_manifest files")

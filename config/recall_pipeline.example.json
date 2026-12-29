@@ -24,7 +24,7 @@
   "max_drawdown_stop": 0.0,
   "recall_pipeline": {
     "pipeline_id": "daily_recall",
-    "baseline_catalog_root": "../output/recall_pipeline/baseline_catalog/2021_2025",
+    "baseline_catalog_root": "../output/recall_pipeline/baseline_catalog/2000_2025",
     "factor_workers": 4,
     "output_root": "../output/recall_pipeline",
     "factors": [
@@ -138,9 +138,9 @@
         "script": "recall_n13_tail",
         "name": "n13_5258_tail",
         "status": "published",
-        "version": "1.0.0",
+        "version": "2.0.1",
         "release": {
-          "released_at": "2026-12-28",
+          "released_at": "2026-12-29",
           "approved_by": "用户明确批准",
           "evidence": "docs/recall/n13_5258_tail.md"
         },

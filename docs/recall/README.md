@@ -4,6 +4,22 @@
 
 所有自然扩容评估必须包含等数量随机扩容对照，具体公式、区间和解释见项目级[召回效果考核](../RECALL_EVALUATION.md)。命中数口径与日等权 Recall 口径必须同时报告，若方向冲突，策略只能进入后续研究，不能直接正式准入。
 
+## 召回源码入口
+
+每路的信号计算、选股与并列规则尽量集中在一个 `src/recall/` 文件。日历、行情解析、冻结文件读写、基线复用及评价由公共模块负责。新策略不得要求先跑其他研究脚本，不能把旧实验的中间排名当行情输入。每日候选按路独立保存，评估时再按配置去重。
+
+| 通路 | 唯一公式入口 |
+|---|---|
+| 60 日动量 | [recall_momentum.py](../../src/recall/recall_momentum.py) |
+| 日内价格弹性 OLS | [recall_intraday_price_elasticity_ols.py](../../src/recall/recall_intraday_price_elasticity_ols.py) |
+| R-10 多周期 | [recall_multi_period_discount.py](../../src/recall/recall_multi_period_discount.py) |
+| R-22 F010、F008 | [recall_gp_daily_factor.py](../../src/recall/recall_gp_daily_factor.py)，两个 variant 分别出名单 |
+| R-21 D | [recall_r21_same_month_limit_up.py](../../src/recall/recall_r21_same_month_limit_up.py)，事件和排序在同一文件，已发布回放仍校验冻结文件 |
+| N-12 H1 | [recall_n12_h1_range_expansion.py](../../src/recall/recall_n12_h1_range_expansion.py)，历史和影子任务调用同一组函数 |
+| N-13 Tail | [recall_n13_tail.py](../../src/recall/recall_n13_tail.py)，[独立版与原版的差异](n13_5258_tail.md)。v1 仅按原冻结排名回放，v2.0.1 已发布，从行情独立计算 |
+
+默认基线目录为 `output/recall_pipeline/baseline_catalog/2000_2025/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。八路各 6,301 份，合计 50,408 份。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
+
 ## 召回策略需求池
 
 | 期次 | 研究方向 | 编号 |
