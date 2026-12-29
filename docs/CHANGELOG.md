@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- 排序一期记录 _002 全市场预训练限定验收。八路冻结池仍有 753 股次未对齐，专项训练和实时推理未开放。
+
+- Evaluate N-08 LightGBM and N-14 genetic programming separately against eight published routes over 1,207 mature dates. Publish the ten-feature N-08 v1.1.0 as route nine after local Engine replay over 2,430 sessions (2016–2025). Forward validation remains pending. Stop N-14 v1.
+
+- Add `rank-pool` to the existing pipeline CLI for reproducible, label-free generation and verification of the published ranking pool. Report unresolved security IDs and block training. Add a separate read-only `--audit-targets` check of frozen pool and minute roster gaps against v2 keys.
+
 - Publish N13 v2.0.1 from a 21-session PIT window and reuse the 2000?2025 eight-route catalog by date range. Keep v1 replay and reports. R21 signals for 2000 use daily 1999 events without minute-count verification.
 
 - Implement N13-5258 Tail research selection with a 100-stock daily limit. Replay the frozen seven-route inputs and evaluate the eight-route pool at B=500 for 2016–2020 and 2021–2025. Publish `n13_5258_tail` v1.0.0 as the eighth route. Validate frozen routes without initializing market data or requiring live calculation scripts.

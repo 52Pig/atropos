@@ -46,9 +46,9 @@ output/recall_pipeline/baseline_catalog/<period>/
 
 `catalog.json` 只登记当前基线路由及其独立目录、版本、状态和文件指纹。新策略研究启动时先读取 `catalog.json`，再逐路校验候选文件是否覆盖研究日期、哈希是否一致、manifest 是否完整。缺少任何登记基线路由、日期文件或校验信息时，任务必须报告缺失项并停止基线对比，不能自动重算基线，也不能把缺失路由静默当作空候选。
 
-默认基线目录为 `output/recall_pipeline/baseline_catalog/2000_2025/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。八路各 6,301 份，合计 50,408 份。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
+默认基线目录为 `output/recall_pipeline/baseline_catalog/2000_2025/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。原八路各 6,301 份，新增 N-08 共 2,430 份，合计 52,838 份。九路共同覆盖 2016–2025，2000–2015 仅原八路有数据，九路请求超出覆盖期须报缺。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
 
-2000 年 R-21 用上年日线重建，详见 [R-21 数据限制](recall/same_month_limit_up_recall.md)。2026-12-29 起，2000–2025 正式基线包含八路，最后两路为 H1 和 [N13-5258 Tail](recall/n13_5258_tail.md)。两路通过 `candidate_source=baseline_catalog` 复用逐日独立文件。每路最多 100 只，评价时合并去重至 500 只。
+2000 年 R-21 用上年日线重建，详见 [R-21 数据限制](recall/same_month_limit_up_recall.md)。2026-12-29 起，2000–2025 全期可用的原八路中，最后两路为 H1 和 [N13-5258 Tail](recall/n13_5258_tail.md)。这两路及第九路 [N-08](recall/n08_lightgbm_recall.md) 通过 `candidate_source=baseline_catalog` 复用逐日独立文件。每路最多 100 只，评价时合并去重至 500 只。
 
 配置中使用 `baseline_catalog_root` 指向该目录。可先单独执行：
 

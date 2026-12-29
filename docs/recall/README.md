@@ -17,8 +17,9 @@
 | R-21 D | [recall_r21_same_month_limit_up.py](../../src/recall/recall_r21_same_month_limit_up.py)，事件和排序在同一文件，已发布回放仍校验冻结文件 |
 | N-12 H1 | [recall_n12_h1_range_expansion.py](../../src/recall/recall_n12_h1_range_expansion.py)，历史和影子任务调用同一组函数 |
 | N-13 Tail | [recall_n13_tail.py](../../src/recall/recall_n13_tail.py)，[独立版与原版的差异](n13_5258_tail.md)。v1 仅按原冻结排名回放，v2.0.1 已发布，从行情独立计算 |
+| N-08 LightGBM | [独立推理脚本](../../src/recall/recall_n08_lightgbm.py)，[十特征版 1.1.0](n08_lightgbm_recall.md) 已发布为第九路，按年加载本地 Engine 和叶值表 |
 
-默认基线目录为 `output/recall_pipeline/baseline_catalog/2000_2025/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。八路各 6,301 份，合计 50,408 份。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
+默认基线目录为 `output/recall_pipeline/baseline_catalog/2000_2025/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。原八路各 6,301 份，新增 N-08 共 2,430 份，合计 52,838 份。九路共同覆盖 2016–2025，2000–2015 仅原八路有数据，九路请求超出覆盖期须报缺。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
 
 ## 召回策略需求池
 
@@ -26,7 +27,7 @@
 |---|---|---|
 | [一期](DEMAND_P1.md) | 从行情、成交、行业、基本面和事件提出假设 | R-01 至 R-24 |
 | [二期](DEMAND_P2.md) | 股票关联关系挖掘 | R-24（已结题，严格时点复验未形成增量） |
-| [三期](DEMAND_P3.md) | 从日频量价因子、历史达标事件和已有组合遗漏中寻找补充召回 | N-01 至 N-13，N-09 至 N-11 优先 |
+| [三期](DEMAND_P3.md) | 从日频量价因子、历史达标事件和已有组合遗漏中寻找补充召回 | N-01 至 N-14，[N-08 LightGBM 召回](n08_lightgbm_recall.md) 与 [N-14 遗传编程因子挖掘](n14_genetic_programming.md) 已分别完成八路历史回测，前者已发布为第九路，后者停止本版、未发布 |
 | [四期](DEMAND_P4.md) | 研究达标路径、交易制度、跨市场信息与召回名额分配 | T-01 至 T-15 |
 | [五期](DEMAND_P5.md) | 研究多路信号关系、状态变化、交易行为与组合决策 | F-01 至 F-13 |
 | [六期](DEMAND_P6.md) | 复原用户分享的 A 股策略简称、定义和回测口径 | U-01 至 U-09 |
@@ -35,7 +36,7 @@
 
 ## 研究资料
 
-[N13-5258 Tail 单路设计与七路、八路统一回测](n13_5258_tail.md)已正式发布为第八路，后续研究复用八路独立名单。
+[N13-5258 Tail 单路设计与七路、八路统一回测](n13_5258_tail.md)已正式发布为第八路，加入 N-08 后研究复用九路独立名单。
 
 三路策略的逐路独有命中、固定预算、区间估计和年度稳定性见[增量验证结果](INCREMENTAL_RESULTS_2021_2025.md)。
 

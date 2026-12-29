@@ -1,6 +1,6 @@
 # 排序一期数据交付契约
 
-**状态为待实现。** quant_etl 交付全市场共享特征、全市场训练索引、独立监督和视图定义。Hephaestus-Forge（Hep）按交易日加载，负责时间切分、训练折参数与模型训练。Atropos 按日生成无标签内存视图。字段来源、技术指标与覆盖缺口见[取数地图](ETL_P1.md#取数地图)，监督定义见[样本契约](DATA.md)。
+**_002 已限定签发，仅供历史全市场预训练。** quant_etl 交付全市场共享特征、全市场训练索引、独立监督和视图定义。Hephaestus-Forge（Hep）按交易日加载，负责时间切分、训练折参数与模型训练。Atropos 按日生成无标签内存视图。字段来源、技术指标与覆盖缺口见[取数地图](ETL_P1.md#取数地图)，监督定义见[样本契约](DATA.md)。
 
 对照版本为 Atropos 1dcea07 工作区设计、quant_etl 3d192bb、Hephaestus-Forge ed22b5e 的 docs/PROJECT_BOUNDARIES.md。以下是排序专用接口，不复用词向量训练器。
 
@@ -33,7 +33,7 @@ D:/tool/pycharm_workspace/quant_etl/output/rank/datasets/r1_20000104_20251231_00
 ```text
 output/rank/
 ├── datasets/
-│   └── r1_20000104_20251231_001/       # 正式版本示例，尚未签发
+│   └── r1_20000104_20251231_002/       # 仅历史全市场预训练
 │       ├── manifest.json               # Hep 唯一入口
 │       ├── features/YYYYMM/YYYYMMDD/   # rows.csv 和按日 Parquet
 │       ├── targets/y003/YYYYMMDD/      # labels.parquet
@@ -59,7 +59,7 @@ output/rank/
 
 - 主交付为全市场特征、窗口引用、三期限分类和全市场 v2 榜单监督。先冻结全市场行轴，再按日期与证券 ID 左连接监督。metadata/groups.csv 不依赖召回，未提供任何候选文件也能独立签发和预训练。
 - 历史回测由 Atropos 受限适配层按 T 日投影无标签视图，不落盘。quant_etl 不接收召回文件、名单或池版本。视图绑定当日全市场证券表、窗口索引、只读特征分片、字段视图、截至 T 的日历和文件哈希。无需复制特征或等待标签。Atropos 独立按信号日和稳定证券 ID 映射候选，换通路、调预算或重排候选均不重建特征。
-- 逐日验收全市场主键与独立 PIT 在市清单双向差集均为空，报告 U、有效监督数、缺失数及推理行数。构造 U=5,200、M=500 的测试日，必须保留 5,200 行和全部 4,700 行未入池样本。删除或替换召回文件后，全市场特征、标签、样本顺序与训练和当日推理指纹必须完全相同。
+- 通用验收要求（_002 限定例外见文末）逐日核对全市场主键与独立 PIT 在市清单双向差集均为空，报告 U、有效监督数、缺失数及推理行数。构造 U=5,200、M=500 的测试日，必须保留 5,200 行和全部 4,700 行未入池样本。删除或替换召回文件后，全市场特征、标签、样本顺序与训练和当日推理指纹必须完全相同。
 
 ### 磁盘预算与保留范围
 
@@ -230,3 +230,40 @@ for day in release.iter_batches(fold, split, scope="market", chunk_rows=128):
 3. quant_etl 提供可由 Hep 读取的跨月小样，覆盖至少 60 个交易日及递推预热，含超过 5,000 行的交易日、分块尾批、换码、停牌、未上市、行业缺失、尾部未成熟与晚到修订。另交故意错误的未来引用、-1 尾行、标签混入输入、列错序和指纹不符用例。正常样例比对证券顺序、选列、数组和掩码，非法样例必须拒绝或对合法缺失安全屏蔽。Hep 首次接入须完成一批前向、掩码损失和反向传播，不能读取源行情。
 4. 对固定 T 分别截断未来分区、修改未来行情及晚到修订，确认扰动确实生效后重建。T 及之前成员、窗口引用、数值、掩码及当日输入指纹应一致。移除监督权限和打乱未来标签后重复推理，固定引擎下分数在预登记容差内、名次和 Top20 完全相同。故意注入越界数据证明检查会失败。按折扰动锁定后数据，训练样本、预处理、最佳步和选型不得变动。
 5. quant_etl 的数据验收只覆盖数据侧。metadata/audit/coverage.csv 逐日逐列列出 date、feature_id、eligible、valid、missing、reason。sources.jsonl 登记 source_id、path、sha256、版本和可用证据。parity.csv 记录 date、feature_id、compared、mask_diff、max_abs_error、tolerance、status。leakage_tests.jsonl 每项写 case、date、before_hash、perturbed_hash、after_hash、first_difference、status。acceptance.json 汇总检查项、失败原因及证据路径。缺证据为 unverified，必需项失败或未验证禁止签发 accepted。Hep 训练折审计、Atropos 推理反事实检查分别在对应项目验收，任何一项未通过均不得宣称全链路无泄漏。
+
+## 八路历史池复现
+
+使用 Atropos 已有的 `atropos-recall-pipeline` 命令读取已发布路由。安装项目的 `.[rank]` 依赖，在 Atropos 根目录执行以下命令。示例复核已有池，首次构建去掉 `--verify-pool`。禁止覆盖同名池。
+
+```powershell
+atropos-recall-pipeline rank-pool --config config/recall_pipeline.local.json --rank-build ../quant_etl/output/rank/temp/builds/r1_20000104_20251231_002 --verify-pool
+```
+
+quant_etl 的 `ranker-dataset --step reproduce` 负责生成全市场数据。此处只读构建目录中的 `quality/aliases.json`、`review/metadata/calendar.csv` 和 `review/metadata/universe/u002/<日期>/securities.csv`，不读监督标签。根据配置和冻结目录校验原八路文件，先统一证券代码，再按路由轮询去重，最多 500 只。名册仅用于事后对齐，未匹配记录原样保留。
+
+本次池位于 `output/rank_pipeline/pools/published8_20000104_20251231_7af5182d07/`，包含每日 Parquet 和 `manifest.json`。复核时逐日比较内容、顺序、行数及文件哈希。出现未映射股次时命令打印统计并返回非零，研究池不得用于训练。输出目录仅存数据、日志和验收证据，复现不需要其中的脚本。
+
+### 冻结后的身份与标签对账
+
+下列只读命令单独运行，与生成和重放互斥。先检查冻结池、交易日历、全市场名册和分钟审计记录，再按月核对同日 v2 的 `signal_date` 和 `security_id`。不读取未来收益或目标真假作为资格条件，不改变候选排序、特征或监督。
+
+```powershell
+atropos-recall-pipeline rank-pool --config config/recall_pipeline.local.json --rank-build ../quant_etl/output/rank/temp/builds/r1_20000104_20251231_002 --audit-targets output/evaluation_datasets/recall_rank_targets/v2
+```
+
+输出 JSON 中 `outside_roster` 为分钟行情里有记录但名册无对应行的股次，`unmapped` 为冻结池缺名册股次。仅在后者中区分有无同日 v2 行。无标签表示无法评价，禁止填负例或用未来标签过滤候选。两类缺口任一非零，退出码为 1，未授权训练。命令无需生成新数据副本。
+
+2000–2025 共 6,301 日，八路冻结池 3,063,231 股次。全市场缺名册 4,485 股次，其中 753 股次进入冻结池。两组与同日同 ID 的 v2 交集均为空。该结果只说明按现有主键没有丢失已收录的 v2 行，不能证明历史名册或 v2 本身完整。
+
+| 原代码 | 冻结池缺口 | 首末缺口日 | 修复前必须核实 |
+|---|---:|---|---|
+| 600018 | 451 | 20000816–20041224 | 旧证券与 20061026 上市主体分别建档，核实旧证券退市及换股边界，禁止继承旧窗口 |
+| 300114 | 302 | 20101104–20250113 | 核实与 302132 的换码生效日及重叠行情，复权基准不同，不能静态拼接 |
+
+上游核实后创建新版本，逐日复核在市身份、窗口、交易资格和标签覆盖。当前复核包和八路历史池保持冻结。
+
+## 2000–2025 历史全市场预训练限定验收
+
+quant_etl 项目内入口为 `output/rank/datasets/r1_20000104_20251231_002/manifest.json`，SHA-256 为 `fc2d11e54c16c6b474f52715e4bfd2d7bea32122f976050a876f4a75eaf991cd`。共 6,301 个交易日、16,967,731 行。Hep 仅可按训练折及任务成熟掩码预训练。八路池专项和实时推理均未获准。
+
+只对冻结的 _002 批次接受名册例外。按日期和原证券 ID 记录 600018 的 1,064 股次和 300114 的 3,421 股次，见版本内 `metadata/audit/quarantine.csv`。这些记录原本就在训练行轴外，不填负例、不拼代码、不删除其他日期的合格记录。八路池涉及其中 753 股次，原池保持冻结。五日截断及扰动抽查见 `metadata/audit/replay.json`，不能据此保证全期无泄漏或历史身份完整。
