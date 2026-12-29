@@ -1,5 +1,7 @@
 # Development guide
 
+For [candidate fusion](recall_fusion/IMPLEMENTATION.md), implement the read-only F00 replay first. Use temporary fixtures for unit tests, then compare the original daily lists and the replay under the same route order and identity mapping. Keep the full historical replay outside CI. When the Python package lands, include `src/recall_fusion` and `tests/recall_fusion` in Ruff and pytest coverage. Run the [fusion experiments](recall_fusion/EXPERIMENTS.md) only on verified, frozen pools.
+
 For [Stage 2](ranker/DELIVERY.md), test path resolution from outside the repository root. Use temporary output fixtures and check that missing or mismatched producer manifests halt the consumer. Keep generated datasets and model files out of commits.
 
 ## Environment

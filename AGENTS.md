@@ -11,6 +11,8 @@ with external prediction files. Never move training or raw ETL into Atropos.
 
 Maintain all user-owned skills in AweKit and install them via its catalog. Do not commit skill copies here. Links below identify the initial migration. Use the installed AweKit versions for work.
 
+Use the installed AweKit skill `recall-fusion-backtest-report` for **every** change to multi-route candidate fusion, including design, optimization, implementation, review and evaluation. Always use it for “融合回测报告” requests, even without a named method. This includes deduplication, truncation, capacity, quotas, consensus, learned fusion and unbounded pools. Apply its evaluation contract before choosing a method. For cross-stage work, keep separate recall, fusion and ranking reports. See [fusion experiments](docs/recall_fusion/EXPERIMENTS.md).
+
 Use AweKit skill `atropos-ranker-research` for Stage 2 research, including look-ahead and overfitting checks.
 For Stage 2 ranking reports use `ranker-backtest-report` (AweKit skill v1.3.0).
 For Stage 1 candidate reports use [recall-backtest-report](https://github.com/52Pig/AweKit/blob/0ba0bfe0246febba9a641802b0c4a4d741e55947/skills/quant/recall-backtest-report/SKILL.md).

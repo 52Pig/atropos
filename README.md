@@ -48,6 +48,7 @@ The repository's data paths and prediction files may point to external local dri
 | `src/portfolio/` | Portfolio state, sizing, allocation, and rebalancing |
 | `src/portfolio/risk_limits.py` | Position, sector, and leverage safeguards enforced by the backtest engine |
 | `src/backtest/recall_pipeline/` | Cross-stage orchestration, metrics, storage, and point-in-time guards |
+| [`src/recall_fusion/`](src/recall_fusion/README.md) | Reserved for [candidate fusion](docs/recall_fusion/README.md) between parallel recall and ranking. Design only |
 | `src/utils/` | Shared calendar, time, and numerical utilities |
 | `output/` | Git-ignored run artifacts and archived local data |
 | `config/` | Reproducible JSON run configurations |
@@ -55,6 +56,7 @@ The repository's data paths and prediction files may point to external local dri
 | `archive/legacy_scripts/` | Retained one-off scripts and historical experiments |
 | `output/end_to_end_backtests/` | Standalone full-strategy backtest reports; ignored by Git |
 | `output/recall_pipeline/` | Local, fingerprinted daily research artifacts; ignored by Git |
+| `output/recall_fusion_pipeline/` | Planned location for frozen candidate pools, route evidence and fusion diagnostics. Existing ranking pools stay in place |
 | `output/evaluation_datasets/` | Shared, versioned offline evaluation labels for recall and ranking; ignored by Git |
 | `output/recall_pipeline/<pipeline>/<run_id>/evaluations/<evaluation_id>/` | Run-specific recall/ranking evaluation tables, manifests, and HTML reports; separate from the shared label dataset |
 | `output/archive/historical_results/` | Preserved reports and snapshots from older runs |
