@@ -132,5 +132,5 @@ def test_example_configuration_registers_both_routes_as_published():
         "r22_v03_f010_percentile",
         "r22_v03_f008_reverse",
     ]
-    assert all(item["status"] == "published" for item in r22_specs)
+    assert all(item["recall_published"] is True for item in r22_specs)
     assert all(item["version"] == "1.0.0" for item in r22_specs)

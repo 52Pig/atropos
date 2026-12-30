@@ -15,6 +15,20 @@ import numpy as np
 DEFAULT_MERGED_CAP = 500
 
 
+def normalize_recall_release(spec: dict) -> dict:
+    """Translate the recall-only switch to the historical catalog schema."""
+    if "recall_published" not in spec:
+        return spec
+    result = spec.copy()
+    flag = result.pop("recall_published")
+    if type(flag) is not bool:
+        raise ValueError("recall_published must be boolean")
+    status = "published" if flag else "exploratory"
+    if result.setdefault("status", status) != status:
+        raise ValueError("Conflicting recall_published and status")
+    return result
+
+
 def round_robin_candidates(
     candidates_by_route: dict[str, list[str]], routes: Iterable[str], budget: int
 ) -> list[str]:

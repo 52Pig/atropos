@@ -1,0 +1,22 @@
+{
+  "policy": "allocation",
+  "source": "6c24fc804962b0c3",
+  "parent_sha256": "9efb717d3e02b751ffd5500dc5db525b4f23fdf8305fcac683c722be7b3f2e6c",
+  "comparison_family": [
+    "F62",
+    "F63",
+    "F65",
+    "F66",
+    "F67",
+    "F68"
+  ],
+  "rules": {
+    "F62": "动态配额·通路名次",
+    "F63": "来源冗余惩罚·轮询",
+    "F65": "概率边界·持续性保护",
+    "F66": "动态配额·F51",
+    "F67": "来源冗余惩罚·F51",
+    "F68": "概率边界·多路保护"
+  },
+  "formula": "T 23:59:59; B500; dedup per route; F62/66 owner=min(rank,route), virtual finish=ordinal/sum(1/support); F63/67 rank+2*prior identical masks; base F01/extended F51 respectively; F65/68 F54 cutoff +/-0.005 reorder by F34 rank default501 / descending nonN08 vote count, stable ties, fixed F51 missing slots; Holm vs F00 per period, F51 auxiliary"
+}

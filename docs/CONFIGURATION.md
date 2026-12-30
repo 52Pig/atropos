@@ -1,6 +1,6 @@
 # Configuration contract
 
-## 多路召回融合配置（待实现）
+## 多路召回融合配置（历史回放）
 
 当前仍使用 `recall_pipeline` 的配置。下表区分三个独立上限。现有九路配置的单路上限、合并上限与排序上限分别为 100、500 和 20。
 
@@ -10,7 +10,7 @@
 | `max_merged_candidates` | 每日去重并集 | F00 正式预算来源，排序不能再次按该值截断 |
 | `top_n` | 每日排序结果 | 由排序层执行，不影响入池名单 |
 
-拟增加的 `config/recall_fusion.example.json`、`--fusion-manifest` 及实验预算见[运行规格](recall_fusion/README.md#5-运行冻结与恢复)。当前请勿把拟议字段写入现有运行配置。研究用全并集通过 F01 单独声明，禁止将现有上限设为 0 或 null 来模拟。
+[第一轮配置](../config/recall_fusion.example.json)、[第二轮配置](../config/recall_fusion_round2.json)、[第三轮配置](../config/recall_fusion_round3.json)与[第四轮配置](../config/recall_fusion_round4.json) 同时登记预算、方法和检验族。使用[批次清单](recall_fusion/README.md)完成复核与评价。生产排序尚未开放 --fusion-manifest。研究用全并集通过 F01 单独声明，禁止将现有上限设为 0 或 null 来模拟。
 
 ## Existing configuration and Stage 2 design
 
@@ -126,6 +126,18 @@ current configuration and local inputs.
 
 ## Recall pipeline configuration
 
+各阶段用独立布尔字段登记发布状态。上游发布不自动发布下游，也不切换生产执行路径。
+
+| 阶段 | 配置位置 | 当前值 |
+|---|---|---|
+| 召回 | [召回配置](../config/recall_pipeline.example.json) 的 `recall_pipeline.factors[].recall_published` | 九路 true，四路 false |
+| 召回融合 | [融合配置](../config/recall_fusion_release.json) 的 `recall_fusion_published` | F51 为 true |
+| 粗排 | `recall_pipeline.rough_rank_published` | false |
+| 精排 | `recall_pipeline.fine_rank_published` | false |
+| 仓位管理 | `recall_pipeline.position_published` | false |
+
+后三项仅登记状态。召回读取时兼容旧版 `status`，两种写法冲突时拒绝加载。历史目录、清单和 CSV 继续沿用原来的状态列。融合导出只接受明确的 `recall_fusion_published: true`，不能用上游范围 `scope` 或通用 `status` 授权。
+
 召回策略脚本放在 `src/recall/`，文件名必须以 `recall_` 开头，例如 `recall_momentum.py`。配置中的 `script` 使用不带 `.py` 的完整模块名，如 `recall_momentum`。脚本导出 `create_factor(params, name)`，返回 `recall.Factor` 实例。共享基础模块不属于召回策略，不需要这个前缀。
 
 ```json
@@ -133,7 +145,7 @@ current configuration and local inputs.
   "script": "recall_momentum",
   "name": "momentum_20_skip_1",
   "params": {"days": 20, "skip_recent": 1},
-  "status": "exploratory"
+  "recall_published": false
 }
 ```
 
@@ -162,7 +174,7 @@ date,open,high,low,close,volume,amount,adj_factor
 | `output_root` | 三阶段输出根目录，默认 `output/recall_pipeline` |
 | `factors` | 因子类型、名称和参数 |
 | `factor_workers` | 阶段一并行计算因子的最大线程数，默认 `4`，设为 `1` 时串行执行 |
-| `factors[].status` | 因子状态，`exploratory` 或 `published`，省略时为 `exploratory` |
+| `factors[].recall_published` | 每路独立发布，缺省且无旧状态时为 false |
 | `factors[].version` | 正式因子的不可变发布版本 |
 | `factors[].release` | 正式因子的发布日期、审核人和证据记录 |
 | `forward_horizons` | 阶段一评价使用的未来交易期数量 |

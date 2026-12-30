@@ -361,3 +361,55 @@ def replay_pool(config, config_path, build, verify_only=False, audit_targets=Non
             )
             out.rename(target)
         return result
+
+
+def load_fusion_scores(manifest: Path, day: str, *, capacity: int, research: bool = False):
+    """Recover selected route scores without querying Stage 1 or applying another cap."""
+    from recall_fusion.pipeline import ROOT, load_day, read, require
+
+    manifest = manifest.resolve()
+    folder = manifest.parent
+    batch = folder.parent
+    require(
+        manifest.name == "manifest.json" and batch.parent == ROOT / "pools", "Bad fusion manifest"
+    )
+    index = read(batch / "manifest.json")
+    require(index["status"] == "complete" and folder.name in index["policies"], "Incomplete batch")
+    meta = read(manifest, index["policies"][folder.name])
+    require(
+        meta["status"] == "complete"
+        and meta["policy"] == folder.name
+        and day in meta["days"]
+        and re.fullmatch("[0-9]{8}", day),
+        "Incomplete fusion day",
+    )
+    require(
+        research
+        or (meta["mode"] == "production" and meta["pit_verified"] and index["pit_verified"]),
+        "Historical pool cannot feed production",
+    )
+    require(type(capacity) is int and capacity > 0, "Invalid rank capacity")
+    data = load_day(batch, meta, day)
+    candidates = data["candidates"]
+    require(len(candidates) <= capacity, "Fusion exceeds rank capacity")
+    selected = [row[1] for row in data["union"] if row[-1]]
+    require(
+        [row[1] for row in candidates] == selected and len(set(selected)) == len(selected),
+        "Selection mismatch",
+    )
+    evidence = {}
+    for dt, sid, _, route, _, side, _, rank, score in data["evidence"]:
+        require(dt == day and side == "long", "Bad evidence")
+        evidence.setdefault(sid, {}).setdefault(route, (rank, score))
+    scores = {}
+    for position, (dt, sid, symbol, pool, _, rank, names, ranks) in enumerate(candidates, 1):
+        require(
+            dt == day and pool == meta["pool_id"] and rank == position and symbol not in scores,
+            "Wrong rank input",
+        )
+        source = evidence[sid]
+        require(
+            list(source) == names and [v[0] for v in source.values()] == ranks, "Source mismatch"
+        )
+        scores[symbol] = {route: record[1] for route, record in source.items()}
+    return scores

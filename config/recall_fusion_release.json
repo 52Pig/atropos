@@ -1,0 +1,9 @@
+{
+  "policy": "F51",
+  "version": "1.0.0",
+  "recall_fusion_published": true,
+  "budget": 500,
+  "mode": "historical_replay",
+  "source": "0c71418aceb91bc4",
+  "manifest_sha256": "9b9488ff64306761b1d67bde62f15409a1eb5d9f752752227edb4f6c4083c223"
+}

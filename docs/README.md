@@ -19,7 +19,7 @@ Agent 接手任务时，先阅读根目录的 [`AGENTS.md`](../AGENTS.md)。其�
 | [`RECALL_EVALUATION.md`](RECALL_EVALUATION.md) | 召回策略效果考核，含单路命中、自然扩容、固定预算增量召回率和评审模板 |
 | [`recall/README.md`](recall/README.md) | 召回策略索引，链接到效果汇总、评价口径、共性经验和各策略计算说明 |
 | [召回策略需求池](recall/README.md#召回策略需求池) | 按期查阅研究假设、输入依赖、PIT 风险和研究状态 |
-| [多路召回融合层详细设计](recall_fusion/README.md) | 规划中的独立候选池、轮询截断、全并集与排序交接 |
+| [多路召回融合层详细设计](recall_fusion/README.md) | F51 发布配置、历史融合回放、每日候选与 v2 人工核查 |
 | [融合工程验收](recall_fusion/IMPLEMENTATION.md) | 开发顺序、文件契约、异常恢复和验收样例 |
 | [融合诊断与实验](recall_fusion/EXPERIMENTS.md) | 八项诊断、F00–F11、容量曲线、同预算比较及前向验证 |
 | [排序模型索引](ranker/README.md) | [一期需求](ranker/DEMAND_P1.md)、样本与特征、训练导出、Engine 推理、Top N 排序评价和回测 |

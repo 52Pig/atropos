@@ -31,7 +31,7 @@
       {
         "script": "recall_momentum",
         "name": "momentum_60_skip_1",
-        "status": "published",
+        "recall_published": true,
         "version": "1.0.0",
         "release": {
           "released_at": "2026-12-18",
@@ -46,7 +46,7 @@
       {
         "script": "recall_intraday_price_elasticity_ols",
         "name": "intraday_price_elasticity_ols",
-        "status": "published",
+        "recall_published": true,
         "version": "1.0.0",
         "release": {
           "released_at": "2026-12-18",
@@ -60,7 +60,7 @@
       {
         "script": "recall_multi_period_discount",
         "name": "r10_trend_band",
-        "status": "published",
+        "recall_published": true,
         "version": "0.4.0",
         "release": {
           "released_at": "2026-12-19",
@@ -74,7 +74,7 @@
       {
         "script": "recall_gp_daily_factor",
         "name": "r22_v03_f010_percentile",
-        "status": "published",
+        "recall_published": true,
         "version": "1.0.0",
         "release": {
           "released_at": "2026-12-21",
@@ -89,7 +89,7 @@
       {
         "script": "recall_gp_daily_factor",
         "name": "r22_v03_f008_reverse",
-        "status": "published",
+        "recall_published": true,
         "version": "1.0.0",
         "release": {
           "released_at": "2026-12-21",
@@ -104,7 +104,7 @@
       {
         "script": "recall_r21_same_month_limit_up",
         "name": "r21_other_months_excluding_same_month",
-        "status": "published",
+        "recall_published": true,
         "version": "0.4.0",
         "release": {
           "released_at": "2026-12-22",
@@ -121,7 +121,7 @@
       {
         "script": "recall_n12_h1_range_expansion",
         "name": "n12_h1_range_expansion",
-        "status": "published",
+        "recall_published": true,
         "version": "1.0.0",
         "release": {
           "released_at": "2026-12-26",
@@ -137,7 +137,7 @@
       {
         "script": "recall_n13_tail",
         "name": "n13_5258_tail",
-        "status": "published",
+        "recall_published": true,
         "version": "2.0.1",
         "release": {
           "released_at": "2026-12-29",
@@ -152,7 +152,7 @@
       {
         "script": "recall_n08_lightgbm",
         "name": "n08_lightgbm",
-        "status": "published",
+        "recall_published": true,
         "version": "1.1.0",
         "release": {
           "released_at": "2026-12-29",
@@ -169,7 +169,7 @@
       {
         "script": "recall_reversal",
         "name": "reversal_5",
-        "status": "exploratory",
+        "recall_published": false,
         "params": {
           "days": 5
         }
@@ -177,7 +177,7 @@
       {
         "script": "recall_volatility",
         "name": "low_volatility_20",
-        "status": "exploratory",
+        "recall_published": false,
         "params": {
           "days": 20
         }
@@ -185,7 +185,7 @@
       {
         "script": "recall_turnover",
         "name": "low_turnover_20",
-        "status": "exploratory",
+        "recall_published": false,
         "params": {
           "days": 20
         }
@@ -193,7 +193,7 @@
       {
         "script": "recall_rsi",
         "name": "rsi_reversal_14",
-        "status": "exploratory",
+        "recall_published": false,
         "params": {
           "days": 14
         }
@@ -215,6 +215,9 @@
     "maximum_position_weight": 0.05,
     "target_invested_weight": 0.95,
     "selection_factor_scope": "published",
+    "rough_rank_published": false,
+    "fine_rank_published": false,
+    "position_published": false,
     "selection_model": {
       "type": "equal_weight_factor_ranker",
       "version": "1"
