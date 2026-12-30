@@ -1,0 +1,9 @@
+{
+  "policy": "F51_8route_fallback",
+  "mode": "historical_replay",
+  "recall_fusion_published": false,
+  "start": "2000-01-04",
+  "end": "2015-12-31",
+  "budget": 500,
+  "catalog_sha256": "7af5182d07ebcfcba2ffc5462245050f4a6a192c698ad96af7d73338440af517"
+}

@@ -38,6 +38,13 @@ def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
                 "baseline-check",
                 "rank-pool",
                 "r24-audit",
+                "fusion",
+                "fusion-compare",
+                "fusion-holdings",
+                "fusion-review",
+                "fusion-verify",
+                "fusion-diagnose",
+                "fusion-evaluate",
             ),
         )
         parser.add_argument(
@@ -55,6 +62,9 @@ def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
             help="Compare the frozen research pool without replacing it",
         )
         parser.add_argument("--evaluation-dir", type=Path, help="v1.7 review input directory")
+    if phase is None:
+        parser.add_argument("--manifest", type=Path, help="Frozen fusion batch manifest")
+        parser.add_argument("--dataset", type=Path, help="Mature v2 dataset manifest")
     parser.add_argument("--config", "-c", required=True, help="Recall pipeline JSON configuration")
     parser.add_argument("--force", action="store_true", help="Rebuild the selected phase outputs")
     parser.add_argument("--verbose", "-v", action="store_true", help="Enable debug logging")
@@ -65,6 +75,8 @@ def main(argv=None, phase: str | None = None) -> int:
     parser = build_parser(phase)
     args = parser.parse_args(argv)
     if phase is None:
+        if (args.manifest or args.dataset) and not args.phase.startswith("fusion"):
+            parser.error("Fusion inputs require a fusion phase")
         if args.phase == "rank-pool":
             if args.force or not args.rank_build or args.evaluation_dir:
                 parser.error(
@@ -72,6 +84,44 @@ def main(argv=None, phase: str | None = None) -> int:
                 )
         elif args.rank_build or args.verify_pool or args.audit_targets:
             parser.error("Ranking options require rank-pool")
+    if phase is None and args.phase.startswith("fusion"):
+        from recall_fusion.pipeline import build_pool, verify_pool
+
+        if (
+            args.force
+            or args.evaluation_dir
+            or bool(args.dataset) != (args.phase in ("fusion-evaluate", "fusion-review"))
+            or bool(args.manifest)
+            != (args.phase not in ("fusion", "fusion-compare", "fusion-holdings", "fusion-review"))
+        ):
+            parser.error(
+                "fusion-review requires config and dataset, verify requires manifest, evaluate requires manifest and dataset"
+            )
+        if args.phase == "fusion-review":
+            from .fusion_report import export_target_review
+
+            print(export_target_review(Path(args.config), args.dataset))
+        elif args.phase == "fusion-holdings":
+            from recall_fusion.pipeline import export_holdings
+
+            print(export_holdings(Path(args.config)))
+        elif args.phase == "fusion-compare":
+            from .fusion_report import compare_rounds
+
+            print(compare_rounds(Path(args.config)))
+        elif args.phase == "fusion":
+            print(build_pool(Path(args.config), validate_baseline_catalog))
+        elif args.phase == "fusion-diagnose":
+            from .fusion_report import freeze
+
+            print(freeze(Path(args.config), args.manifest))
+        elif args.phase == "fusion-verify":
+            print(verify_pool(Path(args.config), args.manifest))
+        else:
+            from .fusion_report import evaluate
+
+            print(evaluate(Path(args.config), args.manifest, args.dataset))
+        return 0
     logging.basicConfig(
         level=logging.DEBUG if args.verbose else logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",

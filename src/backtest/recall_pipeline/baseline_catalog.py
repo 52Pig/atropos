@@ -8,6 +8,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from recall.combine import normalize_recall_release
+
 
 class BaselineCatalogError(ValueError):
     """Raised when a registered baseline route cannot be replayed."""
@@ -15,7 +17,8 @@ class BaselineCatalogError(ValueError):
 
 def published_route_specs(factors: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return published route declarations in configuration order."""
-    return [factor for factor in factors if factor.get("status", "exploratory") == "published"]
+    specs = map(normalize_recall_release, factors)
+    return [factor for factor in specs if factor.get("status") == "published"]
 
 
 def _sha256(path: Path) -> str:

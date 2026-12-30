@@ -333,7 +333,7 @@ JSON Lines 数据通过 `backtest.prepare_recall_market` 和 `market_data.prepar
 `factor_release.json` 将评审证据和本次数据、代码、回测快照绑定在一起。算法、参数或
 数据时点含义发生变化时，要创建新的正式版本。团队应将发布包归档到受控的因子注册表。
 
-### 13.2 计划拆出的召回融合层
+### 13.2 召回融合层与历史回放
 
 现有联合流水线在 Stage 2 评分前轮询截断。新设计沿用三个阶段编号，在 Stage 1 与 Stage 2 之间增加独立的 `fusion` 文件交接。以下为目标结构，当前命令仍按 13.1 执行。
 

@@ -1,0 +1,15 @@
+{
+  "policy": "F37",
+  "version": "1.0.0",
+  "cutoff": "23:59:59+08:00",
+  "rule": "N08 descending, ties and missing last by F00 order",
+  "source": "6c24fc804962b0c3",
+  "input_sha256": "6c24fc804962b0c371ea8cf5c63289c80c784788892dc2e2a2d421a1ba52d0aa",
+  "diagnostics": "01db9a7303aeed964f5ce111aef9fcc7271b1d115ed6e32e1f59eadb4e3ddacd",
+  "model_sha256": "2e99f172dc26ecbe5ec88d8f28f6297768c3a3df1d219a06df22d5585d2ac395",
+  "identity_manifest": "../../quant_etl/output/rank/temp/builds/r1_20000104_20251231_003/quality/aliases.json",
+  "comparison_family": [
+    "F37"
+  ],
+  "budget": 500
+}

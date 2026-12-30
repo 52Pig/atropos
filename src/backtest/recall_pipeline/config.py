@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Optional, Union
 
-from recall.combine import DEFAULT_MERGED_CAP
+from recall.combine import DEFAULT_MERGED_CAP, normalize_recall_release
 
 from ..config import BacktestConfig
 
@@ -52,6 +52,9 @@ class RecallPipelineConfig:
         default_factory=lambda: {"type": "score_softmax", "version": "1"}
     )
     selection_factor_scope: str = "published"
+    rough_rank_published: bool = False
+    fine_rank_published: bool = False
+    position_published: bool = False
     external_inputs: list[str] = field(default_factory=list)
     baseline_catalog_root: Optional[str] = None
     exact_duplicate_tolerance: float = 1e-12
@@ -113,6 +116,9 @@ class RecallPipelineConfig:
             "selection_model",
             "allocation_model",
             "selection_factor_scope",
+            "rough_rank_published",
+            "fine_rank_published",
+            "position_published",
             "external_inputs",
             "baseline_catalog_root",
             "exact_duplicate_tolerance",
@@ -139,6 +145,9 @@ class RecallPipelineConfig:
         return result
 
     def validate(self) -> None:
+        for field_name in ("rough_rank_published", "fine_rank_published", "position_published"):
+            if type(getattr(self, field_name)) is not bool:
+                raise ValueError(f"{field_name} must be boolean")
         errors = self.backtest.validate()
         if errors:
             raise ValueError(f"Invalid backtest settings: {errors}")
@@ -155,6 +164,8 @@ class RecallPipelineConfig:
                 raise ValueError(
                     f"Factor specification {index} must contain a type or recall script"
                 )
+            specification = normalize_recall_release(specification)
+            self.factors[index] = specification
             script = specification.get("script")
             if script is not None and (
                 not isinstance(script, str) or not re.fullmatch(r"recall_[A-Za-z0-9_]+", script)
@@ -297,6 +308,9 @@ class RecallPipelineConfig:
             "selection_model": self.selection_model,
             "allocation_model": self.allocation_model,
             "selection_factor_scope": self.selection_factor_scope,
+            "rough_rank_published": self.rough_rank_published,
+            "fine_rank_published": self.fine_rank_published,
+            "position_published": self.position_published,
             "external_inputs": self.external_inputs,
             "baseline_catalog_root": self.baseline_catalog_root,
             "exact_duplicate_tolerance": self.exact_duplicate_tolerance,
@@ -309,7 +323,7 @@ class RecallPipelineConfig:
 
     def factor_status(self, specification: dict[str, Any]) -> str:
         """Return the configured lifecycle status, defaulting old entries to exploratory."""
-        return specification.get("status", "exploratory")
+        return normalize_recall_release(specification).get("status", "exploratory")
 
     @property
     def start_date(self) -> date:

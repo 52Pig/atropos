@@ -3,7 +3,7 @@
 This document is the shortest path for an agent taking over Atropos. Read it
 after the root `AGENTS.md`, then follow the links for the area being changed.
 
-For changes between recall and ranking, start with the [fusion design](recall_fusion/README.md). The [implementation checklist](recall_fusion/IMPLEMENTATION.md) covers migration and replay. The [experiment plan](recall_fusion/EXPERIMENTS.md) separates fixed-budget tests from capacity tests. The new CLI and pool format are proposals pending implementation.
+For changes between recall and ranking, start with the [fusion design](recall_fusion/README.md). The [implementation checklist](recall_fusion/IMPLEMENTATION.md) covers migration and replay. The [experiment plan](recall_fusion/EXPERIMENTS.md) separates fixed-budget tests from capacity tests. The fusion CLI supports historical F00–F03, F07, F12–F22 replay. Production handoff remains gated.
 
 ## Mission and system boundary
 

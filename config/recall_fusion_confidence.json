@@ -1,0 +1,83 @@
+{
+  "policy": "confidence",
+  "source": "6c24fc804962b0c3",
+  "parent_sha256": "9b9488ff64306761b1d67bde62f15409a1eb5d9f752752227edb4f6c4083c223",
+  "comparison_family": [
+    "F54",
+    "F55",
+    "F56",
+    "F57",
+    "F58"
+  ],
+  "rules": {
+    "F54": "原始概率",
+    "F55": "概率加普通共识",
+    "F56": "概率加低重叠共识（主）",
+    "F57": "概率加低重叠共识与持续性",
+    "F58": "概率加持续性"
+  },
+  "folds": {
+    "2016": {
+      "rows": 1754745,
+      "last": "2015-12-31",
+      "cutoff": "2015-12-31",
+      "training": "1b1df597c10abbcbd5127c946221831c169569340a8287000c11c19591d0f433"
+    },
+    "2017": {
+      "rows": 2075436,
+      "last": "2016-12-30",
+      "cutoff": "2016-12-30",
+      "training": "19be0665f56f5e71490cf7f87f4f77230e713173afb976fefbe368074c937235"
+    },
+    "2018": {
+      "rows": 2393785,
+      "last": "2017-12-29",
+      "cutoff": "2017-12-29",
+      "training": "71d4fe703a811b29a553e0088cd400d15bec8db12a4be0dd37eae877e3114cb4"
+    },
+    "2019": {
+      "rows": 2632388,
+      "last": "2018-12-28",
+      "cutoff": "2018-12-28",
+      "training": "00fae834a5406120899ca669bc7180fcb75b1dc29723b6427c507a93d42d22be"
+    },
+    "2020": {
+      "rows": 3001094,
+      "last": "2019-12-31",
+      "cutoff": "2019-12-31",
+      "training": "71d045d534466cc85c9dab88cc9f46cd1330b28e020acb7facae9cf65ca8c300"
+    },
+    "2021": {
+      "rows": 3494233,
+      "last": "2020-12-31",
+      "cutoff": "2020-12-31",
+      "training": "8e36e9146f4ff33d3a5193ce8e79b334fa6cca45d45098f4bb40f0a3fc6c56e9"
+    },
+    "2022": {
+      "rows": 3952502,
+      "last": "2021-12-31",
+      "cutoff": "2021-12-31",
+      "training": "4091af4537e16f8bdd5224d4f10ab0b1b6f8ad3d3cff6ba707ebd00e4a9e13e0"
+    },
+    "2023": {
+      "rows": 4425987,
+      "last": "2022-12-30",
+      "cutoff": "2022-12-30",
+      "training": "fc93f371398feb80df9851d18c41e8f615709b13a533ba51efd9c9a2f0a60448"
+    },
+    "2024": {
+      "rows": 4898275,
+      "last": "2023-12-29",
+      "cutoff": "2023-12-29",
+      "training": "f9a09898f27645039d512216b49a1435b677b5dd202449676b353a91150df96f"
+    },
+    "2025": {
+      "rows": 5324978,
+      "last": "2024-12-31",
+      "cutoff": "2024-12-31",
+      "training": "f7a44231253dc2b27e07e4ab0e08ef1abeb6de737dd84f0f49edae15f59c5812"
+    }
+  },
+  "primary": "F56",
+  "formula": "deduplicate within each route; F51 missing slots fixed; ties F01; T 23:59:59; p, p+b, p+b*d, p+b*d+t, p+t; b=.01*clip(nonN08_votes-1,0,2); d=mean pairwise leave-one-out Jaccard distance (empty=0); t=.02*(501-F34_rank_default501)/500"
+}

@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "mode": "historical_replay",
+  "identity_mode": "legacy_alias",
+  "source": "baseline_catalog",
+  "scope": "published",
+  "recall_config": "recall_pipeline.example.json",
+  "calendar_manifest": "../../quant_etl/output/rank/datasets/r1_20000104_20251231_003/metadata/calendar.csv",
+  "identity_manifest": "../../quant_etl/output/rank/temp/builds/r1_20000104_20251231_003/quality/aliases.json",
+  "output_root": "../output/recall_fusion_pipeline",
+  "start": "2016-01-04",
+  "end": "2025-12-31",
+  "budget": 500,
+  "policy_version": "3.0.0",
+  "policies": [
+    "F00",
+    "F01",
+    "F02",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F18"
+  ],
+  "rrf_k": 60,
+  "budget_grid": [
+    300,
+    400,
+    500,
+    600,
+    null
+  ],
+  "comparison_family": [
+    "F15",
+    "F16",
+    "F17",
+    "F18"
+  ],
+  "periods": [
+    [
+      2021,
+      2025
+    ],
+    [
+      2016,
+      2020
+    ]
+  ],
+  "label_version": "v2",
+  "bootstrap": {
+    "block": 20,
+    "repeats": 2000,
+    "seed": 20261229
+  },
+  "acceptance": [
+    [
+      0.85,
+      0.185,
+      5
+    ],
+    [
+      0.9,
+      0.195,
+      10
+    ]
+  ],
+  "rank_contract": {
+    "capacity": 500,
+    "top_n": 20
+  },
+  "maturity_rule": "valid and matured only",
+  "warmup_rule": "no inferred availability",
+  "skill_version": "1.0.0",
+  "rules": {
+    "F14": "rrf60_times_one_plus_frequency5",
+    "F15": "rrf60_decay5_weights_5_4_3_2_1",
+    "F16": "rrf60_streak5",
+    "F17": "rrf60_best_rank_gain5_min2_scale100",
+    "F18": "rrf60_support_gain5_min2_scale_routes_minus1"
+  }
+}

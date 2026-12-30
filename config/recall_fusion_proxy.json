@@ -1,0 +1,7 @@
+{
+  "policy": "proxy",
+  "source": "6c24fc804962b0c3",
+  "parent_sha256": "31a2a8e157eed212a80c56308bb8ebf2a3256a2e5cd5e6d235e8056432fc6b84",
+  "comparison_family": ["S04", "S05", "S06", "S08", "S09"],
+  "rules": "Historical sensitivity only. Prior month-end, forward_end strictly earlier, 252 sessions, 126 warmup, smooth 200, regime min 60. Prior month-end industry_name cap 75, unknown unrestricted. Holm by period vs F00. No PIT certification."
+}
