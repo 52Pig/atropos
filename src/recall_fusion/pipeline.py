@@ -1972,7 +1972,7 @@ def asymmetry_orders(item, day, history, factors):
 def path_percentiles(window):
     """按截至 T 的 65 日行情计算 60 个已结束的五日路径，仅使用池内相对位置。"""
     import numpy as np
-    from scipy.stats import rankdata
+    import pandas as pd
 
     require(window.ndim == 3 and window.shape[::2] == (65, 6), "Invalid price history")
     _, high, _, close, amount, adj = window.transpose(2, 0, 1)
@@ -1992,7 +1992,7 @@ def path_percentiles(window):
         ok = np.isfinite(x)
         out = np.full(len(x), 0.5)
         if ok.any():
-            out[ok] = (rankdata(x[ok]) - 0.5) / ok.sum()
+            out[ok] = (pd.Series(x[ok]).rank(method="average").to_numpy() - 0.5) / ok.sum()
         return out
 
     # 按 T 日池内股票的历史表现划分冷淡期，区分独立走强与随市场同步波动。
@@ -2119,6 +2119,12 @@ def _select_swaps(base, selected, evidence, protect, limit):
     return pairs
 
 
+def _rule_pairs(rules, values):
+    """Pair each rule with one signal, rejecting length mismatches on Python 3.9 too."""
+    require(len(rules) == len(values), "Rule and signal counts differ")
+    return zip(rules, values)
+
+
 def pair_orders(item, day, history, factors, paths):
     """从 F104 出发，用同日独立证据审查后 80 位，最多替换 30 只。"""
     import numpy as np
@@ -2148,7 +2154,7 @@ def pair_orders(item, day, history, factors, paths):
         (balance + freq) / 2,
     )
     consensus = np.mean(np.asarray(signals) > 0.5, axis=0)
-    for key, evidence in zip(list(PAIR_RULES)[:8], (*signals, consensus, consensus), strict=True):
+    for key, evidence in _rule_pairs(list(PAIR_RULES)[:8], (*signals, consensus, consensus)):
         protect = protected if key == "F119" else np.zeros(len(u), dtype=bool)
         swaps = _select_swaps(base, selected, evidence, protect, 30)
         # 保持未被替换的股票顺序。新股占用被替换股票的原位置。
@@ -2254,7 +2260,7 @@ def history_orders(u, bins, tickers, tables, fallback):
     values = (b + pv, b + r, b + t, b + 0.5 * (pv + path + r + t), pv, b + path)
     return {
         k: [u[i] for i in np.argsort(-v, kind="stable")[:500]]
-        for k, v in zip(HISTORY_BIN_RULES, values, strict=True)
+        for k, v in _rule_pairs(HISTORY_BIN_RULES, values)
     }
 
 
@@ -2322,5 +2328,5 @@ def stock_fusion_orders(u, matrix, raw):
     values = (*scores, mean, mean + 0.15 * matrix[:, 0], np.median(ranks, axis=0))
     return {
         k: [u[i] for i in np.argsort(-v, kind="stable")[:500]]
-        for k, v in zip(STOCK_FUSION_RULES, values, strict=True)
+        for k, v in _rule_pairs(STOCK_FUSION_RULES, values)
     }

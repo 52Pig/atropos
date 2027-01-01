@@ -35,4 +35,4 @@ def test_combined_routes_are_cross_sectional_and_intersection_is_top100_overlap(
 
     assert score_matrices["r23_pvcf_cv"].shape == (3, 1)
     assert np.all(np.isfinite(score_matrices["r23_pvcf_cv"]))
-    assert score_matrices["r23_pvcf_cv_intersection"][1, 0] == -4 / 3
+    assert score_matrices["r23_pvcf_cv_intersection"][1, 0] == np.float32(-4 / 3)
