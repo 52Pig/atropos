@@ -68,6 +68,7 @@ use `ranker_`, and automated test modules use `test_`.
 | Code | File naming | Required interface |
 |---|---|---|
 | Recall route | `src/recall/recall_<route>.py` | `create_factor(params, name)` |
+| Recall fusion | `src/recall_fusion/recall_fusion_f<number>_<description>.py` | One policy per module, one module per policy. Expose `fuse_day`. No Python scripts in `output/`, including temporary experiments. |
 | Ranking model | `src/ranker/ranker_<model>.py` | `score(candidates)` |
 | Portfolio logic | `src/portfolio/<responsibility>.py` | explicit allocation or state API |
 | CLI adapter | `src/backtest/run.py` or `run_<stage>.py` | `main()` and package CLI |

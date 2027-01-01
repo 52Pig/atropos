@@ -1,4 +1,4 @@
-"""Evaluate intraday volatility routes under the versioned 500-candidate pool."""
+"""Evaluate intraday volatility routes under the configured candidate pool."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ FEATURE_ROUTES = (
     "intraday_early_decline",
     "g0_early_decline_control",
 )
-DEFAULT_BUDGETS = (100, 200, 300, DEFAULT_MERGED_CAP)
+DEFAULT_BUDGETS = (100, 200, 300, 500, DEFAULT_MERGED_CAP)
 COMPARISONS = tuple((f"momentum_plus_{route}", (route,)) for route in FEATURE_ROUTES) + (
     ("momentum_plus_all_intraday_routes", FEATURE_ROUTES),
 )
@@ -397,7 +397,7 @@ def _render_report(
 <title>日内波动率多路召回池评估</title>
 <style>body{{font:14px/1.55 Segoe UI,Microsoft YaHei,sans-serif;margin:28px;background:#f4f6f8;color:#17212b}}main{{max-width:1500px;margin:auto}}table{{border-collapse:collapse;background:white;width:100%;font-variant-numeric:tabular-nums;margin:12px 0 28px}}th,td{{padding:8px;border-bottom:1px solid #d9e0e5;text-align:right;white-space:nowrap}}th{{background:#edf1f3;position:sticky;top:0}}td:first-child,th:first-child{{text-align:left}}h1{{font-size:22px}}.note{{max-width:1100px;color:#42515b}}</style>
 <main><h1>日内波动率多路召回池评估</h1>
-<p>Run {html.escape(run_id)} · 标签 v2 · 动量基线 · 单路最多 100 · 总池上限 500 · 20 日区块 bootstrap，2,000 次</p>
+<p>Run {html.escape(run_id)} · 标签 v2 · 动量基线 · 单路最多 100 · 总池上限 {DEFAULT_MERGED_CAP} · 20 日区块 bootstrap，2,000 次</p>
 <p class="note">自然扩容表统计动量基线加入新通道后的并集与独有候选。固定预算表按名次、通道名称升序轮询去重并截断。固定预算置信区间主结果只统计双方填满预算的日子，全部配对日结果单列。动量基线只有 100 只，预算高于 100 时基线通常未满，不能将全部配对日的差值解释为等额替换效果。</p>
 <h2>自然扩容</h2><table><thead><tr><th>加入通道</th><th>并集日均候选</th><th>日均独有候选</th><th>日均新增命中</th><th>独有 Precision</th><th>独有 Lift</th><th>增量 Recall（百分点）</th><th>95% 区间（百分点）</th><th>基线 Precision</th><th>基线 Recall</th><th>并集 Precision</th><th>并集 Recall</th></tr></thead><tbody>{natural_table}</tbody></table>
 <h2>固定预算截断池</h2><table><thead><tr><th>加入通道</th><th>预算</th><th>双方满额 / 配对日</th><th>基线填充</th><th>实验填充</th><th>超过预算天数</th><th>日均截断数</th><th>净增命中</th><th>新进命中</th><th>挤出命中</th><th>基线 Precision</th><th>实验 Precision</th><th>基线 Recall</th><th>实验 Recall</th><th>ΔRecall（百分点，双方满额）</th><th>满额日 95% 区间（百分点）</th><th>全部配对日 ΔRecall（百分点）</th><th>全部配对日 95% 区间（百分点）</th></tr></thead><tbody>{fixed_table}</tbody></table>

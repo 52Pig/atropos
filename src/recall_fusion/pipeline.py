@@ -16,6 +16,7 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 from recall.combine import normalize_recall_release, round_robin_candidates
+from recall_fusion import recall_fusion_f51_model_trend as f51
 
 ROOT = Path(__file__).resolve().parents[2] / "output" / "recall_fusion_pipeline"
 HEADER = "date,symbol,factor,factor_status,factor_version,score,rank,side".split(",")
@@ -183,7 +184,7 @@ def snapshot(path, validate, *, early=None):
         cfg.update(start=early["start"], end=early["end"], policies=["F34"])
     conf = path.parent / cfg["recall_config"]
     recall = read(conf)["recall_pipeline"]
-    require(cfg["budget"] == recall["max_merged_candidates"], "Budget mismatch")
+    require(cfg["budget"] <= recall["max_merged_candidates"], "Budget mismatch")
     routes = map(normalize_recall_release, recall["factors"])
     specs = [f for f in routes if f.get("status") == "published"]
     names = [f["name"] for f in specs]
@@ -191,11 +192,10 @@ def snapshot(path, validate, *, early=None):
     root = (conf.parent / recall["baseline_catalog_root"]).resolve()
     if early is not None:
         old = read(root / "catalog.eight_routes.json", early["catalog_sha256"])
-        require(
-            names == [*old["routes"], "n08_lightgbm"] and len(names) == 9,
-            "Unexpected early route set",
-        )
-        specs, names = specs[:-1], names[:-1]
+        # 旧八路回放严格按冻结清单取数，后续发布的通路不追溯加入。
+        specs = [f for f in specs if f["name"] in old["routes"]]
+        names = [f["name"] for f in specs]
+        require(names == list(old["routes"]) and len(names) == 8, "Unexpected early route set")
         require(
             all(f["version"] == old["routes"][f["name"]]["version"] for f in specs),
             "Unexpected historical route version",
@@ -240,6 +240,7 @@ def snapshot(path, validate, *, early=None):
         "routes": {},
         "code": digest(Path(__file__).read_bytes()),
         "limit": recall["candidate_per_factor"],
+        "merged_cap": recall["max_merged_candidates"],
     }
     paths = {}
     for f in specs:
@@ -306,7 +307,14 @@ def source_day(inputs, paths, aliases, day):
         result[name] = parse_route(
             raw, day, name, spec["version"], aliases, inputs["limit"], legacy=True
         )
-    return result
+    return restrict_input(result, inputs.get("merged_cap", 800))
+
+
+def restrict_input(routes, cap):
+    """先按原始名次轮询截取融合输入，保留入池证券在各路的全部来源和原始名次。"""
+    lists = {name: [r[1] for r in records] for name, records in routes.items()}
+    allowed = set(round_robin_candidates(lists, lists, cap))
+    return {name: [r for r in records if r[1] in allowed] for name, records in routes.items()}
 
 
 class RouteHistory:
@@ -984,8 +992,12 @@ def freeze_n08(path):
                 item = json.loads(gzip.decompress(raw))
                 values = engine.predict(dt, x[i:j])
                 ids = [aliases.get(s, s) for s in symbols[i:j]]
-                top = [ids[k] for k in model.top100(symbols[i:j], values)]
-                require(top == dict(item["routes"])[model.ROUTE], f"Top100 mismatch {day}")
+                top = [
+                    ids[k]
+                    for k in model.top_candidates(symbols[i:j], values, inputs["limit"])
+                    if ids[k] in item["orders"]["F01"]
+                ]
+                require(top == dict(item["routes"])[model.ROUTE], f"N08 selection mismatch {day}")
                 scores = {}
                 for sid, val in zip(ids, values):
                     scores[sid] = max(scores.get(sid, -1), float(val))
@@ -1104,6 +1116,18 @@ FALLBACKS = {
 }
 
 
+def _archive_keys(union, model_order, trend_order, scores):
+    """仅复核旧实验归档的排序键，历史归档不含完整原始窗口。不可作为新策略入口。"""
+    trend = {s: i for i, s in enumerate(trend_order, 1)}
+    # F34 最多给出 500 名，未上榜按第 501 名。缺模型分时完全依赖趋势。
+    keys = {
+        s: 5 * trend.get(s, 501) if scores[s] is None else 4 * i + trend.get(s, 501)
+        for i, s in enumerate(model_order, 1)
+    }
+    # 同分沿用当日去重并集 F01 的原始顺序。
+    return sorted(union, key=keys.get), keys
+
+
 def f51_csv(day, item):
     stamp = datetime.strptime(day, "%Y%m%d").date().isoformat()
     require(item["cutoff"] == stamp + "T23:59:59+08:00", "Wrong F51 date")
@@ -1112,12 +1136,8 @@ def f51_csv(day, item):
     scores = item["scores"]
     require(len(union) == len(scores) and set(scores) == set(union), "Wrong F51 universe")
     model = n08_order(union, {s: p for s, p in scores.items() if p is not None})
-    trend = {s: i for i, s in enumerate(orders["F34"], 1)}
-    keys = {
-        s: 5 * trend.get(s, 501) if scores[s] is None else 4 * i + trend.get(s, 501)
-        for i, s in enumerate(model, 1)
-    }
-    chosen = sorted(union, key=keys.get)[:500]
+    ordered, keys = _archive_keys(union, model, orders["F34"], scores)
+    chosen = ordered[:500]
     require(chosen == orders["F51"], "F51 ranking mismatch")
     stream = io.StringIO(newline="")
     writer = csv.writer(stream)
@@ -1129,15 +1149,10 @@ def f51_csv(day, item):
 
 
 def early_order(routes, previous):
-    """All probabilities missing: F51 reduces to F34, using only prior unions."""
-    from collections import Counter
-
-    history = None
-    if len(previous) == 20:
-        counts = Counter(s for members in previous for s in members)
-        history = ((counts, 20), None)
-    order, _, _ = fuse_day(routes, "F34", history)
-    previous.append(set(order))
+    """历史缺分时仍由独立 F51 在原始通路上计算。"""
+    union = list(dict.fromkeys(row[1] for rows in routes.values() for row in rows))
+    order, _ = f51.fuse_day(union, routes, dict.fromkeys(union), previous)
+    previous.append(set(union))
     return order[:500]
 
 
@@ -1209,11 +1224,117 @@ def export_early(path, cfg):
     return dest
 
 
+def _export_f334(cfg):
+    """从固定的原始输入重算，逐日对照冻结证券和顺序后才发布。"""
+    from tempfile import TemporaryDirectory
+    import numpy as np
+    from recall_fusion import recall_fusion_f334_direct_score as direct
+
+    require(
+        cfg.get("recall_fusion_published") is True
+        and cfg["mode"] == "historical_replay"
+        and cfg["version"] == "1.0.0"
+        and cfg["budget"] == 500
+        and cfg["input_budget"] == 800
+        and cfg["source"] == "f334_direct_v1"
+        and "status" not in cfg,
+        "Invalid F334 release",
+    )
+    source = ROOT / "evaluations" / cfg["source"]
+    raw = ROOT / "diagnostics" / "flat334_v1"
+    lock = read(source / "freeze.json", cfg["manifest_sha256"])
+    meta = read(raw / "inputs.json", lock["inputs"])
+    days = lock["dates"]
+    start = len(meta["days"]) - len(days)
+    require(
+        days == sorted(set(days))
+        and days == meta["days"][start:]
+        and days[0] == cfg["start"].replace("-", "")
+        and days[-1] == cfg["end"].replace("-", ""),
+        "Invalid F334 sessions",
+    )
+
+    def verified(path, expected):
+        data = path.read_bytes()
+        require(digest(data) == expected, "Changed F334 input")
+        return np.load(io.BytesIO(data), allow_pickle=False)
+
+    with (
+        verified(raw / "raw.npz", meta["raw"]) as data,
+        verified(source / "freeze.npz", lock["freeze"]) as freeze,
+    ):
+        ranks, symbols = data["X"], data["S"]
+        require(
+            np.array_equal(ranks[start:], freeze["rank"])
+            and np.array_equal(symbols[start:], freeze["symbols"]),
+            "Wrong F334 universe",
+        )
+        order, scores = direct.fuse(
+            ranks, symbols, data["P"], data["B"], data["Y"][:-7], start=start, return_scores=True
+        )
+        require(
+            np.array_equal(order, freeze["chosen"]) and np.isfinite(scores).all(),
+            "F334 freeze mismatch",
+        )
+    dest = ROOT / "pools" / "F334_v1.0.0"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    files = {}
+    with TemporaryDirectory(dir=dest.parent) as tmp:
+        stage = Path(tmp)
+        (stage / "holdings").mkdir()
+        for i, day in enumerate(days):
+            stamp = datetime.strptime(day, "%Y%m%d").date().isoformat()
+            buf = io.StringIO(newline="")
+            writer = csv.writer(buf)
+            writer.writerow(HEADER)
+            for rank, j in enumerate(order[i], 1):
+                writer.writerow(
+                    [
+                        stamp,
+                        f"{symbols[start + i, j]:06d}",
+                        "F334",
+                        "published",
+                        cfg["version"],
+                        scores[i, j],
+                        rank,
+                        "long",
+                    ]
+                )
+            name = day + ".csv"
+            content = buf.getvalue().encode("utf-8-sig")
+            files[name] = digest(content)
+            if dest.exists():
+                require((dest / "holdings" / name).read_bytes() == content, "Changed F334 holdings")
+            else:
+                (stage / "holdings" / name).write_bytes(content)
+        manifest = {
+            **cfg,
+            "status": "published",
+            "pool_id": cfg["source"],
+            "files": files,
+            "score": "direct fusion score",
+            "inputs": lock["inputs"],
+            "strategy_sha256": digest(Path(direct.__file__).read_bytes()),
+        }
+        if dest.exists():
+            require(
+                read(dest / "manifest.json") == manifest
+                and {f.name for f in (dest / "holdings").glob("*.csv")} == set(files),
+                "Changed F334 export",
+            )
+        else:
+            write(stage / "manifest.json", manifest)
+            stage.rename(dest)
+    return dest
+
+
 def export_holdings(path):
     import gzip
     from tempfile import TemporaryDirectory
 
     cfg = read(path)
+    if cfg.get("policy") == "F334":
+        return _export_f334(cfg)
     if cfg.get("policy") == "F51_8route_fallback":
         return export_early(path, cfg)
     require(
@@ -1299,10 +1420,7 @@ def fallback_orders(item, day):
         "F50": sorted(
             orders["F42"] + [s for s in model if s not in set42], key=lambda s: support[s] < 2
         )[:500],
-        "F51": sorted(
-            union,
-            key=lambda s: 5 * rank.get(s, 501) if s in missing else 4 * b[s] + rank.get(s, 501),
-        )[:500],
+        "F51": _archive_keys(union, model, trend, item["scores"])[0][:500],
         "F52": reserve([s for s in trend if s in missing]),
         "F53": reserve(sorted(absent, key=lambda s: (-support[s], rr[s]))[:k]),
     }
@@ -1446,13 +1564,7 @@ def allocation_orders(item, day):
             mass[i] += 1 / len(v)
     trend = {s: i for i, s in enumerate(o["F34"], 1)}
     model = n08_order(union, {s: v for s, v in scores.items() if v is not None})
-    rank = {s: i for i, s in enumerate(model, 1)}
-    extended = sorted(
-        union,
-        key=lambda s: (
-            5 * trend.get(s, 501) if scores[s] is None else 4 * rank[s] + trend.get(s, 501)
-        ),
-    )
+    extended, _ = _archive_keys(union, model, o["F34"], scores)
     require(extended[:500] == o["F51"], "Wrong F51")
 
     def quota(seq):
@@ -1514,7 +1626,8 @@ def freeze_hybrids(path):
     controls = ("F00", "F01", "F02", "F34", "F37", "F42") if fallback else tuple(lock["pools"])
     if allocation:
         controls = ("F00", "F01", "F02", "F34", "F37", "F51", "F54")
-    code = digest(Path(__file__).read_bytes())
+    # F51 排序逻辑独立维护，冻结身份同时绑定策略源码。
+    code = digest(encode([digest(Path(path).read_bytes()) for path in (__file__, f51.__file__)]))
     uid = digest(encode([cfg, code]))
     dest = ROOT / "diagnostics" / uid[:16]
     require(not dest.exists(), "Already frozen")
@@ -1555,3 +1668,659 @@ def freeze_hybrids(path):
     )
     stage.rename(dest)
     print(dest, flush=True)
+
+
+TEN_ROUTE_RULES = {
+    "F69": "board",
+    "F70": "volatility",
+    "F71": "missing_support",
+    "F72": "board_volatility",
+    "F73": "combined",
+}
+
+
+def ten_route_orders(item, day, features):
+    """在十路 F51 原名额内分别检验板块、波动和缺分来源，不访问标签。"""
+    require(item["cutoff"] == f"{day[:4]}-{day[4:6]}-{day[6:]}T23:59:59+08:00", "Wrong day")
+    orders, scores = item["orders"], item["scores"]
+    universe, slots = orders["F01"], orders["F51"]
+    routes = {name: set(ids) for name, ids in item["routes"]}
+    require(
+        len(routes) == len(item["routes"]) == 10
+        and set().union(*routes.values()) == set(scores) == set(universe)
+        and len(universe) == len(scores) <= 800
+        and len(slots) == len(set(slots)) == min(500, len(universe))
+        and set(slots) <= set(universe),
+        "Invalid ten-route input",
+    )
+    active = [s for s in universe if scores[s] is not None]
+    missing = [s for s in universe if scores[s] is None]
+    require(
+        all(0 <= scores[s] <= 1 and s in features and 0 <= features[s][1] <= 1 for s in active),
+        "Wrong daily features",
+    )
+    # 板块用当日原始代码识别，不用历史别名映射后的证券 ID。
+    board = {}
+    volatility = {}
+    for s in active:
+        symbol, vol = features[s]
+        board[s] = 0.03 if symbol.startswith(("300", "301", "688", "689")) else 0
+        volatility[s] = 0.04 * (vol - 0.5)
+
+    # 缺分股没有可比概率，只在原缺分名额中比较来源，平分沿用 F34 和并集顺序。
+    support = routes["n12_h1_range_expansion"] | routes["n13_5258_tail"]
+    trend = {s: i for i, s in enumerate(orders["F34"])}
+    fallback = sorted(missing, key=lambda s: (s not in support, trend.get(s, 500)))
+    results = {}
+    for policy in TEN_ROUTE_RULES:
+
+        def value(s):
+            return (
+                scores[s]
+                + (board[s] if policy in ("F69", "F72", "F73") else 0)
+                + (volatility[s] if policy in ("F70", "F72", "F73") else 0)
+            )
+
+        ranked = iter(sorted(active, key=value, reverse=True))
+        reserve = iter(fallback)
+        selected = []
+        for s in slots:
+            if scores[s] is None:
+                selected.append(next(reserve) if policy in ("F71", "F73") else s)
+            else:
+                selected.append(s if policy == "F71" else next(ranked))
+        results[policy] = selected
+    return results
+
+
+SCORE_HISTORY_RULES = {
+    "F74": "smooth_5",
+    "F75": "smooth_20",
+    "F76": "acceleration_5",
+    "F77": "floor_5",
+    "F78": "stable_20",
+    "F79": "sustained_turn",
+}
+
+
+def score_history_orders(item, day, history):
+    """仅用逐日冻结的 N-08 市场分位。history 按交易日升序，末行为 T。"""
+    require(item["cutoff"] == f"{day[:4]}-{day[4:6]}-{day[6:]}T23:59:59+08:00", "Wrong day")
+    dates = [d for d, _ in history]
+    require(
+        dates == sorted(set(dates)) and 1 <= len(dates) <= 21 and dates[-1] == day,
+        "Invalid score history",
+    )
+    orders, scores = item["orders"], item["scores"]
+    u, slots = orders["F01"], orders["F51"]
+    require(
+        len(u) == len(set(u)) == len(scores) <= 800
+        and set(u) == set(scores)
+        and len(slots) == len(set(slots)) == min(500, len(u))
+        and set(slots) <= set(u),
+        "Invalid F51 inputs",
+    )
+    # 每日按当年模型计算分位，跨年也不对历史重打分。缺历史时该项退回当日值。
+    values = {}
+    for s in u:
+        if scores[s] is None:
+            continue
+        series = [row.get(s) for _, row in history]
+        x = series[-1]
+        require(
+            x is not None and all(v is None or 0 <= v <= 1 for v in series),
+            "Invalid daily percentile",
+        )
+        short = series[-6:-1]
+        long = series[:-1]
+        if len(short) != 5 or None in short:
+            short = [x] * 5
+        if len(long) != 20 or None in long:
+            long = [x] * 20
+        a, b = sum(short) / 5, sum(long) / 20
+        spread = math.sqrt(sum((v - b) ** 2 for v in long) / 20)
+        values[s] = (
+            0.7 * x + 0.3 * a,
+            0.7 * x + 0.3 * b,
+            x + 0.3 * (x - a),
+            0.7 * x + 0.3 * min(short),
+            x - 0.3 * spread,
+            x + 0.3 * (a - b) if len(series) == 21 and None not in series else x,
+        )
+    # 保留缺分股的位置，分数相同按完整输入的先后次序。
+    result = {}
+    for i, policy in enumerate(("F54", *SCORE_HISTORY_RULES)):
+        order = iter(
+            sorted(values, key=lambda s: scores[s] if not i else values[s][i - 1], reverse=True)
+        )
+        result[policy] = [s if scores[s] is None else next(order) for s in slots]
+    return result
+
+
+PRICE_VOLUME_RULES = {
+    "F80": "low_amount",
+    "F81": "low_price",
+    "F82": "price_impact",
+    "F83": "overnight_strength",
+    "F84": "intraday_strength",
+    "F85": "three_day_reversal",
+    "F86": "range_per_amount",
+    "F87": "low_amount_reversal",
+}
+
+
+def price_volume_orders(item, day, history, factors):
+    """把十路池内当日量价分位加到 F75。缺分位置不动，禁止用评价有效性补位。"""
+    import numpy as np
+
+    require(item["cutoff"] == f"{day[:4]}-{day[4:6]}-{day[6:]}T23:59:59+08:00", "Wrong day")
+    dates = [d for d, _ in history]
+    require(
+        dates == sorted(set(dates)) and 1 <= len(dates) <= 21 and dates[-1] == day,
+        "Invalid score history",
+    )
+    u = item["orders"]["F01"]
+    slots = item["orders"]["F51"]
+    scores = item["scores"]
+    require(
+        set(u) == set(scores) == set(factors)
+        and len(u) == len(scores) <= 800
+        and len(slots) == len(set(slots)) == min(500, len(u))
+        and set(slots) <= set(u),
+        "Invalid universe",
+    )
+    active = [s for s in u if scores[s] is not None]
+    if not active:
+        return {key: slots.copy() for key in ("F75", *PRICE_VOLUME_RULES)}
+    base = []
+    for s in active:
+        series = [row.get(s) for _, row in history]
+        x = series[-1]
+        require(
+            x is not None and all(v is None or 0 <= v <= 1 for v in series),
+            "Invalid daily percentile",
+        )
+        mean = sum(series[:-1]) / 20 if len(series) == 21 and None not in series else x
+        base.append(0.7 * x + 0.3 * mean)
+    matrix = np.asarray([factors[s] for s in active])
+    require(
+        matrix.shape == (len(active), 12) and ((matrix >= 0) & (matrix <= 1)).all(),
+        "Invalid factor percentiles",
+    )
+    # 固定列序分别为低成交额、低价、振幅、价格冲击、隔夜优势、日内优势、反转等。
+    amount, price, amplitude, impact, gap, intra, _, reversal = matrix.T[:8]
+    adjustments = (
+        np.zeros(len(active)),
+        amount,
+        price,
+        impact,
+        gap,
+        intra,
+        reversal,
+        (amount + amplitude) / 2,
+        (amount + reversal) / 2,
+    )
+    result = {}
+    for name, adjustment in zip(("F75", *PRICE_VOLUME_RULES), adjustments):
+        indices = iter(np.argsort(-(base + 0.35 * adjustment), kind="stable"))
+        result[name] = [s if scores[s] is None else active[next(indices)] for s in slots]
+    return result
+
+
+def availability_orders(item, day, history, factors):
+    """对比缺分股的去留和量价代理。只在 T 日池内排序，不使用未来有效性。"""
+    import numpy as np
+
+    control = price_volume_orders(item, day, history, factors)
+    u = item["orders"]["F01"]
+    k = len(control["F75"])
+    if not k:
+        return {name: [] for name in ("F75", "F86", *AVAILABILITY_RULES)}
+    scored, observed, smooth, amount, amplitude = _path_inputs(item, history, factors)
+    proxy = (amplitude + amount) / 2
+    mixed = smooth + 0.35 * proxy
+    matrix = np.asarray([factors[s] for s in u])
+    intra, rev, rev3 = matrix.T[5:8]
+    result = {"F75": control["F75"], "F86": control["F86"]}
+    for name, score in zip(
+        AVAILABILITY_RULES,
+        (
+            np.where(scored, mixed, -1),
+            np.where(scored, mixed, 2),
+            np.where(scored, mixed, 0.5 + 0.35 * proxy),
+            np.where(scored, mixed, np.where(observed, 0.6 + 0.35 * proxy, -1)),
+            np.where(scored, mixed, np.where(observed, 0.4 + 0.7 * amplitude, -1)),
+            np.where(scored, smooth + 0.15 * amplitude, -1),
+            np.where(scored, smooth + 0.12 * (amplitude + rev), -1),
+            np.where(scored, smooth + 0.1 * (amplitude + rev3 + intra), -1),
+        ),
+    ):
+        result[name] = [u[i] for i in np.argsort(-score, kind="stable")[:k]]
+    return result
+
+
+AVAILABILITY_RULES = {
+    "F88": "scored_first",
+    "F89": "missing_first",
+    "F90": "neutral_missing",
+    "F91": "observed_proxy",
+    "F92": "amplitude_proxy",
+    "F93": "scored_range",
+    "F94": "scored_range_reversal",
+    "F95": "scored_range_reversal_intra",
+}
+
+
+ASYMMETRY_RULES = {
+    "F96": "upper_discount",
+    "F97": "downside_recovery",
+    "F98": "range_asymmetry",
+    "F99": "late_recovery",
+    "F100": "exhaustion",
+    "F101": "risk_switch",
+    "F102": "breadth_switch",
+    "F103": "stress_mix",
+}
+
+
+def asymmetry_orders(item, day, history, factors):
+    """检验上影压力、下探修复与市场状态。只在 T 日池内排序，不使用未来有效性。"""
+    import numpy as np
+
+    control = availability_orders(item, day, history, factors)
+    u = item["orders"]["F01"]
+    k = len(control["F75"])
+    if not k:
+        return {name: [] for name in ("F75", "F91", *ASYMMETRY_RULES)}
+    current = history[-1][1]
+    scored = np.array([item["scores"][s] is not None for s in u])
+    x = np.array([current[s] if ok else 0.5 for s, ok in zip(u, scored)])
+    smooth = x.copy()
+    if len(history) == 21:
+        for i, s in enumerate(u):
+            if scored[i] and all(s in row for _, row in history):
+                smooth[i] = 0.7 * x[i] + 0.015 * sum(row[s] for _, row in list(history)[:-1])
+    matrix = np.asarray([factors[s] for s in u])
+    require(matrix.shape == (len(u), 12) and ((matrix >= 0) & (matrix <= 1)).all(), "Invalid proxy")
+    # 收益门槛以次日最高价为起点，检验过去冲高回落能否区分后续命中。
+    amount, _, amplitude, _, _, _, _, _, rev5, upper, lower, close_pos = matrix.T
+    observed = (np.abs(matrix[:, :6] - 0.5) > 1e-5).any(axis=1)
+    base = np.where(scored, smooth, np.where(observed, 0.6, -1)) + 0.175 * (amount + amplitude)
+    # 只用当日已有模型输出判断市况，不读取未来交易日和已实现命中。
+    prob = [v for v in item["scores"].values() if v is not None]
+    risk = 1 if prob and np.median(prob) >= 0.18 else -1
+    breadth = 1 if np.mean(x >= 0.8) >= 0.4 else -1
+    tail = lower - upper
+    result = {k: control[k] for k in ("F75", "F91")}
+    for name, delta in zip(
+        ASYMMETRY_RULES,
+        (
+            0.2 * (amplitude - upper),
+            0.2 * (lower - amplitude),
+            0.15 * tail,
+            0.15 * (close_pos + rev5 - 1),
+            0.15 * (rev5 - upper),
+            0.25 * risk * (amplitude - 0.5),
+            0.2 * breadth * (rev5 - 0.5),
+            0.12 * (tail + risk * (amplitude - 0.5) + breadth * (rev5 - 0.5)),
+        ),
+    ):
+        result[name] = [u[i] for i in np.argsort(-(base + delta), kind="stable")[:k]]
+    return result
+
+
+def path_percentiles(window):
+    """按截至 T 的 65 日行情计算 60 个已结束的五日路径，仅使用池内相对位置。"""
+    import numpy as np
+    from scipy.stats import rankdata
+
+    require(window.ndim == 3 and window.shape[::2] == (65, 6), "Invalid price history")
+    _, high, _, close, amount, adj = window.transpose(2, 0, 1)
+    price = close * adj
+    # 路径起点是历史最高买价，终点最晚为 T。停牌或缺失的路径不计入。
+    path = price[5:] / (high[1:-4] * adj[1:-4]) - 1
+    valid = np.isfinite(path)
+    for i in range(1, 6):
+        valid &= np.isfinite(price[i : i + 60])
+    wins = path > 0.03
+
+    def mean(x, mask, minimum):
+        n = mask.sum(axis=0)
+        return np.where(n >= minimum, np.where(mask, x, 0).sum(axis=0) / np.maximum(n, 1), np.nan)
+
+    def rank(x):
+        ok = np.isfinite(x)
+        out = np.full(len(x), 0.5)
+        if ok.any():
+            out[ok] = (rankdata(x[ok]) - 0.5) / ok.sum()
+        return out
+
+    # 按 T 日池内股票的历史表现划分冷淡期，区分独立走强与随市场同步波动。
+    market = mean(wins.T, valid.T, 20)
+    weak = valid & (market[:, None] < 0.15)
+    ret = price[1:] / price[:-1] - 1
+    relative = ret - mean(ret.T, np.isfinite(ret.T), 20)[:, None]
+    upside = mean(np.maximum(relative, 0) ** 2, np.isfinite(relative), 48)
+    downside = mean(np.minimum(relative, 0) ** 2, np.isfinite(relative), 48)
+    # 历史放量后四日跟随强度，成交基准只用该历史日之前的十日。
+    baseline = np.lib.stride_tricks.sliding_window_view(amount[:60], 10, axis=0).mean(axis=-1)
+    surge = amount[10:61] > 1.25 * baseline
+    factors = (
+        mean(wins, valid, 45),
+        mean(wins, weak, 10),
+        upside,
+        upside / (downside + 1e-6),
+        mean(np.clip(path[9:], -0.15, 0.15), valid[9:] & surge, 6),
+        mean(wins[-20:], valid[-20:], 15) - mean(wins[:-20], valid[:-20], 30),
+    )
+    return np.column_stack([rank(x) for x in factors])
+
+
+def _path_inputs(item, history, factors):
+    """复用 F91 的缺分规则和过去评分，调用前由控制组校验时点和候选池。"""
+    import numpy as np
+
+    u = item["orders"]["F01"]
+    current = history[-1][1]
+    scored = np.array([item["scores"][s] is not None for s in u])
+    x = np.array([current[s] if ok else 0.5 for s, ok in zip(u, scored)])
+    smooth = x.copy()
+    if len(history) == 21:
+        for i, s in enumerate(u):
+            if scored[i] and all(s in row for _, row in history):
+                smooth[i] = 0.7 * x[i] + 0.015 * sum(row[s] for _, row in list(history)[:-1])
+    matrix = np.asarray([factors[s] for s in u])
+    require(matrix.shape == (len(u), 12) and ((matrix >= 0) & (matrix <= 1)).all(), "Invalid proxy")
+    amount, _, amplitude = matrix.T[:3]
+    # 量价窗口缺失时，缓存以中性分位填充。不得按次日能否交易补位。
+    observed = (np.abs(matrix[:, :6] - 0.5) > 1e-5).any(axis=1)
+    return scored, observed, smooth, amount, amplitude
+
+
+PATH_RULES = {
+    "F104": "five_day_frequency",
+    "F105": "weak_pool_frequency",
+    "F106": "upside_semivariance",
+    "F107": "directional_balance",
+    "F108": "surge_follow_through",
+    "F109": "frequency_change",
+    "F110": "path_rescue",
+    "F111": "upside_rescue",
+}
+
+
+def path_orders(item, day, history, factors, paths):
+    """从过去行情计算路径强度。直接融合和独立补选均不使用未来标签。"""
+    import numpy as np
+
+    control = availability_orders(item, day, history, factors)
+    u = item["orders"]["F01"]
+    k = len(control["F91"])
+    require(set(paths) == set(u), "Path identity mismatch")
+    if not k:
+        return {key: [] for key in ("F91", "F92", "F97", *PATH_RULES)}
+    scored, observed, smooth, amount, amplitude = _path_inputs(item, history, factors)
+    base = np.where(scored, smooth, np.where(observed, 0.6, -1)) + 0.175 * (amount + amplitude)
+    matrix = np.asarray([paths[s] for s in u])
+    require(matrix.shape == (len(u), 6) and ((matrix >= 0) & (matrix <= 1)).all(), "Bad path")
+
+    def take(values):
+        return [u[i] for i in np.argsort(-values, kind="stable")[:k]]
+
+    lower = np.array([factors[s][10] for s in u])
+    result = {key: control[key] for key in ("F91", "F92")}
+    result["F97"] = take(base + 0.2 * (lower - amplitude))
+    for key, signal in zip(PATH_RULES, matrix.T):
+        result[key] = take(base + 0.2 * (signal - 0.5))
+    # 保留 F91 前 470 个名额，剩余最多 30 个按独立证据竞争，允许原尾部留任。
+    freq, weak, upside, balance, surge, change = matrix.T
+    for key, signal in (
+        ("F110", (freq + weak + surge) / 3),
+        ("F111", (upside + balance + change) / 3),
+    ):
+        keep = control["F91"][:470]
+        fixed = set(keep)
+        rest = [u[i] for i in np.argsort(-signal, kind="stable") if u[i] not in fixed]
+        result[key] = keep + rest[: k - len(keep)]
+    return result
+
+
+PAIR_RULES = {
+    "F112": "path_confirmation",
+    "F113": "weak_and_surge",
+    "F114": "fresh_score",
+    "F115": "drawdown_repair",
+    "F116": "range_repricing",
+    "F117": "tail_defence",
+    "F118": "agreement",
+    "F119": "protected_agreement",
+    "F120": "all_route_consensus",
+    "F121": "best_route_rank",
+}
+
+
+def _select_swaps(base, selected, evidence, protect, limit):
+    """比较换入和换出双方。优先挑战综合分最低的尾部，证据不足时保留原股。"""
+    import numpy as np
+
+    eligible = np.ones(len(base), dtype=bool)
+    eligible[selected] = False
+    value = base + 0.30 * evidence
+    incoming = np.flatnonzero(eligible & (evidence >= 0.65))
+    outgoing = selected[-80:]
+    outgoing = outgoing[(~protect[outgoing]) & (evidence[outgoing] <= 0.45)]
+    incoming = incoming[np.argsort(-value[incoming], kind="stable")]
+    outgoing = outgoing[np.argsort(value[outgoing], kind="stable")]
+    pairs = []
+    for add, drop in zip(incoming[:limit], outgoing[:limit]):
+        if value[add] - value[drop] < 0.04:
+            break
+        pairs.append((add, drop))
+    return pairs
+
+
+def pair_orders(item, day, history, factors, paths):
+    """从 F104 出发，用同日独立证据审查后 80 位，最多替换 30 只。"""
+    import numpy as np
+
+    controls = path_orders(item, day, history, factors, paths)
+    result = {k: controls[k] for k in ("F104", "F91", "F92")}
+    u = item["orders"]["F01"]
+    if len(u) <= 500:
+        return {**result, **{k: result["F104"].copy() for k in PAIR_RULES}}
+    scored, observed, smooth, amount, amplitude = _path_inputs(item, history, factors)
+    freq, weak, upside, balance, surge, change = np.asarray([paths[s] for s in u]).T
+    matrix = np.asarray([factors[s] for s in u])
+    reversal, lower, position = matrix.T[[8, 10, 11]]
+    base = np.where(scored, smooth, np.where(observed, 0.6, -1))
+    base = base + 0.175 * (amount + amplitude) + 0.2 * (freq - 0.5)
+    selected = np.argsort(-base, kind="stable")[:500]
+    require([u[i] for i in selected] == result["F104"], "F104 mismatch")
+    current = np.array([history[-1][1].get(s, 0.5) for s in u])
+    shared = set(result["F91"]).intersection(result["F92"])
+    protected = np.array([s in shared for s in u])
+    signals = (
+        (freq + weak + surge) / 3,
+        (weak + surge) / 2,
+        (current + change) / 2,
+        (reversal + position + lower) / 3,
+        (upside + amount + lower) / 3,
+        (balance + freq) / 2,
+    )
+    consensus = np.mean(np.asarray(signals) > 0.5, axis=0)
+    for key, evidence in zip(list(PAIR_RULES)[:8], (*signals, consensus, consensus), strict=True):
+        protect = protected if key == "F119" else np.zeros(len(u), dtype=bool)
+        swaps = _select_swaps(base, selected, evidence, protect, 30)
+        # 保持未被替换的股票顺序。新股占用被替换股票的原位置。
+        replace = {drop: add for add, drop in swaps}
+        result[key] = [u[replace.get(i, i)] for i in selected]
+    # 全输入重排。两种策略共享原始路内名次，平分沿用 F01 顺序。
+    routes = item["routes"]
+    require(len(routes) == len(dict(routes)) == 10, "Missing routes")
+    count, total, best = np.zeros((3, len(u)))
+    index = {symbol: i for i, symbol in enumerate(u)}
+    for _, names in routes:
+        names = list(dict.fromkeys(names))
+        for rank, symbol in enumerate(names):
+            if symbol in index:
+                i = index[symbol]
+                value = 1 - rank / max(1, len(names) - 1)
+                count[i] += 1
+                total[i] += value
+                best[i] = max(best[i], value)
+    for key, score in (
+        ("F120", count / 10 + 0.25 * total / 10 + 0.10 * base),
+        ("F121", best + 0.08 * count / 10 + 0.04 * base),
+    ):
+        result[key] = [u[i] for i in np.argsort(-score, kind="stable")[:500]]
+    return result
+
+
+HISTORY_BIN_RULES = {
+    "F122": "score_conditioned_price_volume",
+    "F123": "score_conditioned_route",
+    "F124": "historical_security",
+    "F125": "combined_history",
+    "F126": "price_volume_only",
+    "F127": "regime_path",
+}
+
+
+def fusion_bins(item, factors, paths):
+    """把当天冻结分数、路由和量价分位离散化。用单独一档标记缺分。"""
+    import numpy as np
+
+    u = item["orders"]["F01"]
+    scores = np.asarray([item["scores"][s] for s in u], dtype=float)
+    ranked = np.sort(scores[np.isfinite(scores)])
+    decile = np.where(
+        np.isfinite(scores), np.searchsorted(ranked, scores) * 10 // max(1, len(ranked)), 10
+    )
+    route = np.zeros(len(u), dtype=int)
+    index = {s: i for i, s in enumerate(u)}
+    for j, (_, names) in enumerate(sorted(item["routes"])):
+        for rank, s in enumerate(names):
+            if s in index and not route[index[s]]:
+                route[index[s]] = 1 + 5 * j + rank * 5 // len(names)
+    require(np.all(route > 0), "Unmapped route")
+    features = np.column_stack([factors[:, [0, 1, 2, 3, 4, 6, 7, 8, 9, 10, 11]], paths])
+    require(
+        features.shape == (len(u), 17) and np.all((features >= 0) & (features <= 1)), "Bad features"
+    )
+    return np.column_stack([decile, route, np.minimum((features * 5).astype(int), 4)])
+
+
+def history_tables(bins, tickers, hits, ends, day):
+    """按已成熟股票日累计组内命中偏差。仅允许使用决策日之前已结束的五日窗口。"""
+    import numpy as np
+
+    require(
+        len(bins) == len(tickers) == len(hits) == len(ends) > 0 and max(ends) < day,
+        "Immature history",
+    )
+    d = bins[:, 0]
+
+    def shrink(group, value, size, prior):
+        return np.bincount(group, weights=value, minlength=size) / (
+            np.bincount(group, minlength=size) + prior
+        )
+
+    base = shrink(d, hits, 11, 200)
+    residual = hits - base[d]
+    # 收缩稀疏格，避免少数极端股票或单一路由高估命中概率。
+    return (
+        base,
+        shrink(51 * d + bins[:, 1], residual, 561, 1500),
+        shrink(tickers, residual, 20000, 120),
+        np.array([shrink(5 * d + x, residual, 55, 1000) for x in bins[:, 2:].T]),
+    )
+
+
+def history_orders(u, bins, tickers, tables, fallback):
+    """同一分数档内修正量价、来源、历史个股偏差。热身期原样沿用 F104。"""
+    import numpy as np
+
+    if tables is None or len(u) <= 500:
+        return {k: list(fallback) for k in HISTORY_BIN_RULES}
+    base, route, ticker, effects = tables
+    d = bins[:, 0]
+    # 用累计命中率校准分数档，档内按输入顺序稳定打破并列。
+    b = base[d]
+    r = route[51 * d + bins[:, 1]]
+    t = ticker[tickers]
+    x = effects[np.arange(17)[:, None], 5 * d + bins[:, 2:].T]
+    pv = x[[0, 2, 7, 10, 11, 12, 15]].sum(axis=0)
+    path = x[[2, 4, 9, 11, 13, 14, 16]].sum(axis=0)
+    values = (b + pv, b + r, b + t, b + 0.5 * (pv + path + r + t), pv, b + path)
+    return {
+        k: [u[i] for i in np.argsort(-v, kind="stable")[:500]]
+        for k, v in zip(HISTORY_BIN_RULES, values, strict=True)
+    }
+
+
+STOCK_FUSION_RULES = {
+    "F128": "absolute_probability",
+    "F129": "day_centered",
+    "F130": "incumbent_correction",
+    "F131": "equal_rank",
+    "F132": "conservative_rank",
+    "F133": "median_rank",
+}
+
+
+def stock_fusion_inputs(item, factors, paths, incumbent, previous):
+    """只投影冻结日的量价、分数、来源及此前入池轨迹。缺分独立编码。"""
+    import numpy as np
+
+    u = item["orders"]["F01"]
+    n = len(u)
+    require(len(set(u)) == n <= 800 and len(item["routes"]) == 10, "Invalid pool")
+    require(len(incumbent) == min(500, n) and set(incumbent) <= set(u), "Invalid incumbent")
+    route = np.zeros((n, 10), dtype=np.float32)
+    loc = {s: i for i, s in enumerate(u)}
+    for j, (_, symbols) in enumerate(sorted(item["routes"])):
+        names = list(dict.fromkeys(symbols))
+        for rank, s in enumerate(names):
+            if s in loc:
+                route[loc[s], j] = 1 - rank / len(names)
+    require(np.all(route.max(axis=1) > 0), "Missing route evidence")
+    v = np.asarray([item["scores"][s] for s in u], dtype=float)
+    ranked = np.sort(v[np.isfinite(v)])
+    quantile = np.where(np.isfinite(v), np.searchsorted(ranked, v) / max(len(ranked), 1), -1)
+    past = np.array([previous.get(s, (0.0, 0.0, 0.0)) for s in u])
+    matrix = np.column_stack(
+        [
+            incumbent_mask(u, incumbent),
+            np.nan_to_num(v, nan=-1),
+            quantile,
+            np.count_nonzero(route, axis=1),
+            route,
+            factors,
+            paths,
+            past,
+        ]
+    )
+    require(matrix.shape == (n, 35) and np.isfinite(matrix).all(), "Bad fusion projection")
+    return matrix.astype(np.float32)
+
+
+def incumbent_mask(u, incumbent):
+    chosen = set(incumbent)
+    return [s in chosen for s in u]
+
+
+def stock_fusion_orders(u, matrix, raw):
+    """恢复 F119 先验，分别比较三类分数、等权秩、保守秩和中位秩。"""
+    import numpy as np
+
+    require(raw.shape == (3, len(u)) and np.isfinite(raw).all(), "Invalid predictions")
+    scores = raw.copy()
+    prior = np.where(matrix[:, 0] > 0, 0.18, 0.14)
+    scores[2] += np.log(prior / (1 - prior))
+    ranks = np.array([np.searchsorted(np.sort(x), x) / len(u) for x in scores])
+    mean = ranks.mean(axis=0)
+    values = (*scores, mean, mean + 0.15 * matrix[:, 0], np.median(ranks, axis=0))
+    return {
+        k: [u[i] for i in np.argsort(-v, kind="stable")[:500]]
+        for k, v in zip(STOCK_FUSION_RULES, values, strict=True)
+    }

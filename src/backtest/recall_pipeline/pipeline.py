@@ -16,7 +16,7 @@ from typing import Any, Callable, Optional
 
 import numpy as np
 
-from recall.combine import round_robin_candidates
+from recall.combine import FUSION_OUTPUT_CAP, round_robin_candidates
 from recall.recall_r24_market_diffusion import R24MarketDiffusion, quarter_start
 
 from ..application.factory import build_data_source
@@ -534,10 +534,10 @@ class RecallPipelineRunner:
                         ranked_symbols.append((int(row["rank"]), symbol))
                 routes[factor_name] = [symbol for _, symbol in sorted(ranked_symbols)]
             merged_count = len(factor_candidates)
-            if merged_count > self.config.max_merged_candidates:
-                retained = round_robin_candidates(
-                    routes, sorted(routes), self.config.max_merged_candidates
-                )
+            # F00 的轮询前缀一致，合并和融合两次截断可以一次完成。
+            budget = min(self.config.max_merged_candidates, FUSION_OUTPUT_CAP)
+            if merged_count > budget:
+                retained = round_robin_candidates(routes, sorted(routes), budget)
                 factor_candidates = {symbol: factor_candidates[symbol] for symbol in retained}
             scores = ranker.score(factor_candidates)
             normalized_scores = {}

@@ -35,6 +35,8 @@ def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
                 "all",
                 "status",
                 "review",
+                "daily-freeze",
+                "daily-evaluate",
                 "baseline-check",
                 "rank-pool",
                 "r24-audit",
@@ -65,6 +67,9 @@ def build_parser(phase: str | None = None) -> argparse.ArgumentParser:
     if phase is None:
         parser.add_argument("--manifest", type=Path, help="Frozen fusion batch manifest")
         parser.add_argument("--dataset", type=Path, help="Mature v2 dataset manifest")
+    if phase is None:
+        parser.add_argument("--routes", type=Path, nargs="+")
+        parser.add_argument("--daily-run", type=Path)
     parser.add_argument("--config", "-c", required=True, help="Recall pipeline JSON configuration")
     parser.add_argument("--force", action="store_true", help="Rebuild the selected phase outputs")
     parser.add_argument("--verbose", "-v", action="store_true", help="Enable debug logging")
@@ -84,6 +89,21 @@ def main(argv=None, phase: str | None = None) -> int:
                 )
         elif args.rank_build or args.verify_pool or args.audit_targets:
             parser.error("Ranking options require rank-pool")
+    if phase is None and args.phase in ("daily-freeze", "daily-evaluate"):
+        from .daily_routes import evaluate, run_daily
+
+        if args.phase == "daily-freeze" and args.routes:
+            run_daily(args.routes, Path(args.config))
+        elif args.phase == "daily-evaluate" and args.daily_run:
+            if (
+                RecallPipelineConfig.from_json(args.config).pipeline_id
+                != args.daily_run.parent.name
+            ):
+                parser.error("Mismatched daily run")
+            print(evaluate(args.daily_run))
+        else:
+            parser.error("Specify --routes for freeze or --daily-run for evaluation")
+        return 0
     if phase is None and args.phase.startswith("fusion"):
         from recall_fusion.pipeline import build_pool, verify_pool
 

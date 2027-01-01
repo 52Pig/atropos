@@ -2,12 +2,13 @@
 
 ## 多路召回融合配置（历史回放）
 
-当前仍使用 `recall_pipeline` 的配置。下表区分三个独立上限。现有九路配置的单路上限、合并上限与排序上限分别为 100、500 和 20。
+当前单路召回最多 150 只，多路去重合并最多 800 只，融合输出最多 500 只，排序暂定最多选出 100 只。
 
 | 配置项 | 生效范围 | 独立融合接入后的职责 |
 |---|---|---|
 | `candidate_per_factor` | 每路每日 | 限制上游名单，融合不得改写 |
-| `max_merged_candidates` | 每日去重并集 | F00 正式预算来源，排序不能再次按该值截断 |
+| `max_merged_candidates` | 每日去重合并 | 默认 800 只 |
+| `recall_fusion_release.json` 的 `budget` | F334 输出 | 最多 500 只，交给排序层 |
 | `top_n` | 每日排序结果 | 由排序层执行，不影响入池名单 |
 
 [第一轮配置](../config/recall_fusion.example.json)、[第二轮配置](../config/recall_fusion_round2.json)、[第三轮配置](../config/recall_fusion_round3.json)与[第四轮配置](../config/recall_fusion_round4.json) 同时登记预算、方法和检验族。使用[批次清单](recall_fusion/README.md)完成复核与评价。生产排序尚未开放 --fusion-manifest。研究用全并集通过 F01 单独声明，禁止将现有上限设为 0 或 null 来模拟。
@@ -130,8 +131,8 @@ current configuration and local inputs.
 
 | 阶段 | 配置位置 | 当前值 |
 |---|---|---|
-| 召回 | [召回配置](../config/recall_pipeline.example.json) 的 `recall_pipeline.factors[].recall_published` | 九路 true，四路 false |
-| 召回融合 | [融合配置](../config/recall_fusion_release.json) 的 `recall_fusion_published` | F51 为 true |
+| 召回 | [召回配置](../config/recall_pipeline.example.json) 的 `recall_pipeline.factors[].recall_published` | 十路 true，四路 false |
+| 召回融合 | [融合配置](../config/recall_fusion_release.json) 的 `recall_fusion_published` | F334 为 true |
 | 粗排 | `recall_pipeline.rough_rank_published` | false |
 | 精排 | `recall_pipeline.fine_rank_published` | false |
 | 仓位管理 | `recall_pipeline.position_published` | false |
@@ -183,8 +184,8 @@ date,open,high,low,close,volume,amount,adj_factor
 | `minimum_cross_section` | 计算 IC 和分组收益所需的最小股票数 |
 | `minimum_listing_sessions` | 新股进入因子股票池前需要的上市交易日数 |
 | `candidate_per_factor` | 每个因子每日最多写出的候选数量 |
-| `max_merged_candidates` | 正整数，默认为 500。阶段二在评分前限制每日去重候选数，不足时不补齐 |
-| `top_n` | 阶段二评分后最多选出的股票数，默认 20，显式配置优先 |
+| `max_merged_candidates` | 1 至 800 的整数，默认为 800。限制融合前的去重候选数，不足时不补齐 |
+| `top_n` | 阶段二评分后最多选出的股票数，默认 100，显式配置优先 |
 | `maximum_position_weight` | 阶段三单只股票仓位上限，也受根节点风险限制影响 |
 | `target_invested_weight` | 阶段三目标股票投资比例，剩余为现金 |
 | `selection_model` | 阶段二选择模型类型和版本 |
