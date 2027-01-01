@@ -32,7 +32,15 @@
 
 **当前发布状态**　[F334 1.0.0](../../config/recall_fusion_release.json) 已设置 `recall_fusion_published=true`，每日上限 500。上游十路各用 `recall_published`，下游按[分阶段配置](../CONFIGURATION.md#recall-pipeline-configuration)独立登记。生产排序仍沿用 F00，以下各轮结论保留当时的验收判断。
 
-在项目根目录设置 PYTHONPATH=src 后运行 `python -m backtest.recall_pipeline.cli fusion-holdings --config config/recall_fusion_release.json`。读取本地 diagnostics/flat334_v1 的 inputs.json 和 raw.npz，校验 evaluations/f334_direct_v1 的 freeze.json 与 freeze.npz，重算并逐日核对 F334。上述数据不随 Git 分发，缺失或不一致即停止。确认后写入 `output/recall_fusion_pipeline/pools/F334_v1.0.0/holdings/YYYYMMDD.csv`。重复运行只校验。symbol 为历史映射后的证券 ID，score 为 F334 综合得分，rank 从 1 开始。CSV 是历史候选，不含仓位和未来标签。
+在项目根目录设置 PYTHONPATH=src 后运行 `python -m backtest.recall_pipeline.cli fusion-holdings --config config/recall_fusion_release.json`。
+
+### F334 基线的直接交接
+
+- [融合配置](../../config/recall_fusion_release.json) 通过 `recall_config` 引用[召回配置](../../config/recall_pipeline.example.json)。唯一的候选根目录由召回端 `baseline_catalog_root` 指定，当前直接读取 `output/recall_pipeline/baseline_catalog/2000_2025_top150/routes/<通路>/holdings/YYYYMMDD.csv`。
+- 沿用配置内十条已发布通路的顺序。校验目录、通路版本、交易日、单日文件哈希和连续名次。每路最多 150 只，按原始名次轮询去重至 800 只，再保留入池证券在各路的原始名次。当前历史基线要求每日满 800 只。缺路、缺日或不足额时停止。
+- 召回目录的 `inference/YYYYMM.npz` 提供 N-08 全市场概率。通过 `feature_dataset` 读取 quant_etl 交易日历和同日 daily、liquidity 特征。通过 `history_dataset` 校验身份映射和五日结果，T 日分组估计仅使用截至 T−7 的 756 个交易日。2016 年开始预热，2021–2025 年输出。未验证供应商首次可用时间。
+- 每次从上游重新构建，不复用研究缓存，不读取实验冻结名单。按综合分取前 500，同分按轮询顺序。正式输出为 `output/recall_fusion_pipeline/pools/F334_v1.0.0/holdings/YYYYMMDD.csv`，不含未来标签。带标签副本仅供人工核查。
+- `holdings_sha256` 是日期文件名到文件 SHA-256 映射的规范 JSON 摘要。首次生成先核验再发布。旧版清单按 `legacy_manifest_sha256` 核验，所有 CSV 逐字节一致才保留旧清单和核查副本。上游变化会重算，若结果有变需另行评审版本，不覆盖已发布历史。
 
 **强制评价规范。** 所有召回融合方法的设计、优化、实现、评审和回测都使用 AweKit 的 `recall-fusion-backtest-report`。只说“融合回测报告”也适用。技能源位于 AweKit 的 `skills/quant/recall-fusion-backtest-report/SKILL.md`，由目录安装，不复制到本项目。详见[评价要求](EXPERIMENTS.md)。
 

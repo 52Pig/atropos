@@ -1,4 +1,4 @@
-"""Read-only historical fusion. No access to evaluation data or ranking models."""
+"""Read-only historical fusion. F334 uses only lagged mature outcomes for historical scoring."""
 
 from __future__ import annotations
 
@@ -182,6 +182,10 @@ def snapshot(path, validate, *, early=None):
     cfg = settings(path)
     if early is not None:
         cfg.update(start=early["start"], end=early["end"], policies=["F34"])
+    return _catalog_snapshot(path, cfg, validate, early=early)
+
+
+def _catalog_snapshot(path, cfg, validate, *, early=None, aliases=None):
     conf = path.parent / cfg["recall_config"]
     recall = read(conf)["recall_pipeline"]
     require(cfg["budget"] <= recall["max_merged_candidates"], "Budget mismatch")
@@ -222,11 +226,18 @@ def snapshot(path, validate, *, early=None):
         and max(sessions) == end.strftime("%Y%m%d"),
         "Missing calendar endpoints",
     )
-    aliases = read(path.parent / cfg["identity_manifest"])
+    if aliases is None:
+        aliases = read(path.parent / cfg["identity_manifest"])
     require(
         all(re.fullmatch("[0-9]{6}", s) for s in [*aliases, *aliases.values()]), "Invalid alias"
     )
-    catalog = read(root / "catalog.json")["routes"]
+    catalog_meta = read(root / "catalog.json")
+    catalog = catalog_meta["routes"]
+    if cfg.get("policy") == "F334":
+        require(
+            catalog_meta.get("status") == "complete" and set(names) == set(catalog),
+            "Incomplete F334 catalog",
+        )
     inputs = {
         "plan": {
             k: v
@@ -255,6 +266,11 @@ def snapshot(path, validate, *, early=None):
             and m["status"] == entry["status"] == "published",
             f"Version mismatch {name}",
         )
+        if cfg.get("policy") == "F334":
+            require(
+                folder == (root / "routes" / name) and m.get("limit") == 150,
+                f"Invalid F334 route {name}",
+            )
         hashes = m["files"]
         missing = [d for d in sessions if d + ".csv" not in hashes]
         require(not missing, f"{name} missing {len(missing)} days {missing[:3]}")
@@ -264,6 +280,10 @@ def snapshot(path, validate, *, early=None):
             "files": {d: hashes[d + ".csv"] for d in sessions},
         }
         paths[name] = folder / "holdings"
+    if validate is None:
+        # F334 读取每份 CSV 时同步校验摘要，避免对同一文件做两遍磁盘读取。
+        require(cfg.get("policy") == "F334", "Catalog validator required")
+        return inputs, paths, aliases
     with ThreadPoolExecutor(max_workers=4) as workers:
         checks = [workers.submit(validate, root, start, end, [f]) for f in specs]
         for name, check in zip(names, checks):
@@ -297,7 +317,7 @@ def parse_route(raw, day, name, version, aliases, limit, *, legacy=False):
     return records
 
 
-def source_day(inputs, paths, aliases, day):
+def _route_rows(inputs, paths, aliases, day):
     result = {}
     for name in inputs["ordered_routes"]:
         spec = inputs["routes"][name]
@@ -307,6 +327,11 @@ def source_day(inputs, paths, aliases, day):
         result[name] = parse_route(
             raw, day, name, spec["version"], aliases, inputs["limit"], legacy=True
         )
+    return result
+
+
+def source_day(inputs, paths, aliases, day):
+    result = _route_rows(inputs, paths, aliases, day)
     return restrict_input(result, inputs.get("merged_cap", 800))
 
 
@@ -1224,8 +1249,138 @@ def export_early(path, cfg):
     return dest
 
 
-def _export_f334(cfg):
-    """从固定的原始输入重算，逐日对照冻结证券和顺序后才发布。"""
+def _f334_pool(routes):
+    """按原始名次轮询，去重后保留入池股在全部通路的最佳原始名次。"""
+    import numpy as np
+
+    lists = {name: [row[1] for row in rows] for name, rows in routes.items()}
+    pool = round_robin_candidates(lists, lists, 800)
+    require(len(pool) == 800, "F334 requires 800 distinct candidates")
+    index = {sid: j for j, sid in enumerate(pool)}
+    ranks = np.full((len(routes), len(pool)), 151, dtype=np.int16)
+    for i, rows in enumerate(routes.values()):
+        for rank, sid, _, _ in rows:
+            if sid in index:
+                j = index[sid]
+                ranks[i, j] = min(rank, ranks[i, j])
+    return pool, ranks
+
+
+def _f334_month(raw, aliases):
+    """读取召回层 N-08 全市场概率，按月内交易日切片，不用 Top150 分数代替。"""
+    import numpy as np
+
+    with np.load(io.BytesIO(raw), allow_pickle=False) as data:
+        days, offsets, symbols, values = (data[k] for k in ("d", "c", "s", "v"))
+    require(
+        len(offsets) == len(days) + 1
+        and offsets[0] == 0
+        and offsets[-1] == len(values) == len(symbols)
+        and (np.diff(offsets) > 0).all()
+        and len(set(days)) == len(days),
+        "Invalid N-08 offsets",
+    )
+    result = {}
+    for i, day in enumerate(days):
+        lo, hi = offsets[i : i + 2]
+        scores = {aliases.get(s, s): v for s, v in zip(symbols[lo:hi], values[lo:hi])}
+        require(len(scores) == hi - lo, f"Duplicate N-08 identity {day}")
+        result[day.replace("-", "")] = scores
+    return result
+
+
+def _f334_bars(root, day, pool, hashes):
+    """只读当日量价和流动性列，按证券 ID 对齐，保留缺失值。"""
+    import numpy as np
+    import pyarrow.parquet as pq
+
+    parts = []
+    for name, columns in (
+        ("daily", "open close high low volume amount"),
+        ("liquidity", "realized_var rv_up rv_down concentration zero_fraction"),
+    ):
+        raw = (root / day[:6] / day / (name + ".parquet")).read_bytes()
+        hashes[day + name] = digest(raw)
+        table = pq.read_table(
+            io.BytesIO(raw),
+            columns=["trade_date", "security_id", *columns.split()],
+            use_threads=False,
+        )
+        frame = table.to_pandas(use_threads=False).set_index("security_id")
+        require(
+            frame.index.is_unique and not frame.empty and frame.pop("trade_date").eq(day).all(),
+            f"Invalid {name} {day}",
+        )
+        parts.append(frame.reindex(pool).to_numpy(dtype=np.float32))
+    return np.column_stack(parts)
+
+
+def _f334_inputs(path, cfg):
+    """从正式召回目录逐日构造 F334 张量。历史命中只送至 T-7。"""
+    import numpy as np
+    from backtest.recall_pipeline.fusion_report import _labels
+
+    features = (path.parent / cfg["feature_dataset"]).resolve()
+    plan = {
+        **cfg,
+        "start": cfg["history_start"],
+        "calendar_manifest": str(features / "metadata/calendar.csv"),
+    }
+    dataset = path.parent / cfg["history_dataset"]
+    aliases = read(dataset)["symbol_aliases"]
+    require(digest(encode(aliases)) == cfg["aliases_sha256"], "Wrong F334 aliases")
+    inputs, paths, aliases = _catalog_snapshot(path, plan, None, aliases=aliases)
+    days = list(inputs["days"])
+    require(
+        inputs["limit"] == 150
+        and inputs["merged_cap"] == 800
+        and len(paths) == 10
+        and "n08_lightgbm" in paths,
+        "Invalid F334 route configuration",
+    )
+    start = days.index(cfg["start"].replace("-", ""))
+    require(start >= 762, "Insufficient F334 history")
+    catalog = next(iter(paths.values())).parents[2]
+    n = len(days)
+    ranks = np.empty((n, 10, 800), np.int16)
+    symbols = np.empty((n, 800), np.int32)
+    bars = np.empty((n, 800, 11), np.float32)
+    prob = np.empty((n, 800), np.float64)
+    hits = np.empty((n - 7, 800), np.int8)
+    hashes = {
+        "history": digest(dataset.read_bytes()),
+        "calendar": inputs["calendar"],
+        "aliases": inputs["aliases"],
+        "routes": {k: v["manifest"] for k, v in inputs["routes"].items()},
+        "order": inputs["ordered_routes"],
+    }
+    # 每个信号日只消费前七个交易日及以前的五日结果；当期标签不参与入池。
+    history = _labels(
+        dataset, days[:-7], inputs["aliases"], {d: days[i + 5] for i, d in enumerate(days[:-7])}
+    )
+    month = None
+    for i, day in enumerate(days):
+        if month != day[:6]:
+            month = day[:6]
+            raw = (catalog / "inference" / (month + ".npz")).read_bytes()
+            hashes[month] = digest(raw)
+            probabilities = _f334_month(raw, aliases)
+        routes = _route_rows(inputs, paths, aliases, day)
+        pool, ranks[i] = _f334_pool(routes)
+        symbols[i] = pool
+        bars[i] = _f334_bars(features / "features", day, pool, hashes)
+        prob[i] = [probabilities[day].get(s, np.nan) for s in pool]
+        if i >= 7:
+            dt, _, targets, reason = next(history)
+            require(dt == days[i - 7] and not reason, f"Missing mature history {dt}")
+            hits[i - 7] = [f"{s:06d}" in targets for s in symbols[i - 7]]
+        if i % 100 == 0 or i == n - 1:
+            print("F334", i + 1, n, day, flush=True)
+    return days[start:], start, ranks, symbols, prob, bars, hits, hashes
+
+
+def _export_f334(path, cfg):
+    """直接从十路日文件重建并核验已发布结果。"""
     from tempfile import TemporaryDirectory
     import numpy as np
     from recall_fusion import recall_fusion_f334_direct_score as direct
@@ -1236,46 +1391,13 @@ def _export_f334(cfg):
         and cfg["version"] == "1.0.0"
         and cfg["budget"] == 500
         and cfg["input_budget"] == 800
-        and cfg["source"] == "f334_direct_v1"
+        and cfg["source"] == "baseline_catalog"
         and "status" not in cfg,
         "Invalid F334 release",
     )
-    source = ROOT / "evaluations" / cfg["source"]
-    raw = ROOT / "diagnostics" / "flat334_v1"
-    lock = read(source / "freeze.json", cfg["manifest_sha256"])
-    meta = read(raw / "inputs.json", lock["inputs"])
-    days = lock["dates"]
-    start = len(meta["days"]) - len(days)
-    require(
-        days == sorted(set(days))
-        and days == meta["days"][start:]
-        and days[0] == cfg["start"].replace("-", "")
-        and days[-1] == cfg["end"].replace("-", ""),
-        "Invalid F334 sessions",
-    )
-
-    def verified(path, expected):
-        data = path.read_bytes()
-        require(digest(data) == expected, "Changed F334 input")
-        return np.load(io.BytesIO(data), allow_pickle=False)
-
-    with (
-        verified(raw / "raw.npz", meta["raw"]) as data,
-        verified(source / "freeze.npz", lock["freeze"]) as freeze,
-    ):
-        ranks, symbols = data["X"], data["S"]
-        require(
-            np.array_equal(ranks[start:], freeze["rank"])
-            and np.array_equal(symbols[start:], freeze["symbols"]),
-            "Wrong F334 universe",
-        )
-        order, scores = direct.fuse(
-            ranks, symbols, data["P"], data["B"], data["Y"][:-7], start=start, return_scores=True
-        )
-        require(
-            np.array_equal(order, freeze["chosen"]) and np.isfinite(scores).all(),
-            "F334 freeze mismatch",
-        )
+    days, start, ranks, symbols, prob, bars, hits, hashes = _f334_inputs(path, cfg)
+    order, scores = direct.fuse(ranks, symbols, prob, bars, hits, start=start, return_scores=True)
+    require(np.isfinite(scores).all(), "Invalid F334 scores")
     dest = ROOT / "pools" / "F334_v1.0.0"
     dest.parent.mkdir(parents=True, exist_ok=True)
     files = {}
@@ -1304,21 +1426,34 @@ def _export_f334(cfg):
             content = buf.getvalue().encode("utf-8-sig")
             files[name] = digest(content)
             if dest.exists():
-                require((dest / "holdings" / name).read_bytes() == content, "Changed F334 holdings")
+                require(
+                    (dest / "holdings" / name).read_bytes() == content,
+                    f"Changed F334 holdings {name}",
+                )
             else:
                 (stage / "holdings" / name).write_bytes(content)
         manifest = {
             **cfg,
             "status": "published",
-            "pool_id": cfg["source"],
+            "pool_id": "F334_v1.0.0",
             "files": files,
             "score": "direct fusion score",
-            "inputs": lock["inputs"],
+            "inputs": digest(encode(hashes)),
             "strategy_sha256": digest(Path(direct.__file__).read_bytes()),
         }
+        require(digest(encode(files)) == cfg["holdings_sha256"], "F334 output differs from release")
         if dest.exists():
+            previous = read(dest / "manifest.json")
+            # 首次迁移保留原发布清单和核查副本。逐字节相同才接受已有输出。
             require(
-                read(dest / "manifest.json") == manifest
+                (
+                    previous == manifest
+                    or (
+                        digest((dest / "manifest.json").read_bytes())
+                        == cfg["legacy_manifest_sha256"]
+                        and previous["files"] == files
+                    )
+                )
                 and {f.name for f in (dest / "holdings").glob("*.csv")} == set(files),
                 "Changed F334 export",
             )
@@ -1334,7 +1469,7 @@ def export_holdings(path):
 
     cfg = read(path)
     if cfg.get("policy") == "F334":
-        return _export_f334(cfg)
+        return _export_f334(path, cfg)
     if cfg.get("policy") == "F51_8route_fallback":
         return export_early(path, cfg)
     require(

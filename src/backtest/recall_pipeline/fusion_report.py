@@ -251,12 +251,19 @@ def export_target_review(path, dataset):
     pool = ROOT / "pools" / name
     manifest = read(pool / "manifest.json")
     require(manifest["policy"] == cfg["policy"], "Wrong review pool")
-    if name in ("F51_v1.0.0", "F334_v1.0.0"):
+    if cfg["policy"] == "F334":
+        require(digest(encode(manifest["files"])) == cfg["holdings_sha256"], "Wrong F334 release")
+    elif name == "F51_v1.0.0":
         require(manifest["manifest_sha256"] == cfg["manifest_sha256"], "Wrong release")
-    alias_hash = digest(
-        encode(
-            read(
-                path.parent / read(path.with_name("recall_fusion_round7.json"))["identity_manifest"]
+    alias_hash = (
+        cfg["aliases_sha256"]
+        if cfg["policy"] == "F334"
+        else digest(
+            encode(
+                read(
+                    path.parent
+                    / read(path.with_name("recall_fusion_round7.json"))["identity_manifest"]
+                )
             )
         )
     )
