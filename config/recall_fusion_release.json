@@ -7,6 +7,12 @@
   "mode": "historical_replay",
   "start": "2021-01-04",
   "end": "2025-12-31",
-  "source": "f334_direct_v1",
-  "manifest_sha256": "d0d8750a6a3f0b6e8290164679eb77588158ce1fc4379fe71926ced040fbc261"
+  "source": "baseline_catalog",
+  "recall_config": "recall_pipeline.example.json",
+  "history_start": "2016-01-04",
+  "feature_dataset": "../../quant_etl/output/rank/datasets/r1_20000104_20251231_003",
+  "history_dataset": "../output/evaluation_datasets/recall_rank_targets/v2/manifest.json",
+  "holdings_sha256": "17e5f0b690d4d60264d93df37c87e0aabad2be4943df28437312f4fe95702326",
+  "aliases_sha256": "3d76f727b1e8d448e96dda63d7481a838c786c972114045a28cc378dcb948ebe",
+  "legacy_manifest_sha256": "1408477283a8b1a3d54c055282205924b1da1df5f4e1f729f5d361652073dcb0"
 }

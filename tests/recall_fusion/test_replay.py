@@ -1129,7 +1129,7 @@ def test_direct_score_uses_only_mature_history_and_raw_inputs():
         fuse(ranks, symbols, prob, bars, hits, start=762)
 
 
-def test_f334_release_requires_published_and_frozen_inputs(tmp_path, monkeypatch):
+def test_f334_release_requires_published_and_catalog_inputs(tmp_path, monkeypatch):
     monkeypatch.setattr(p, "ROOT", tmp_path)
     cfg = p.read(Path("config/recall_fusion_release.json"))
     assert cfg["policy"] == "F334" and cfg["recall_fusion_published"] is True
@@ -1137,9 +1137,52 @@ def test_f334_release_requires_published_and_frozen_inputs(tmp_path, monkeypatch
     p.write(path, {**cfg, "recall_fusion_published": False})
     with pytest.raises(ValueError, match="Invalid F334"):
         p.export_holdings(path)
-    folder = tmp_path / "evaluations" / cfg["source"]
-    folder.mkdir(parents=True)
-    p.write(folder / "freeze.json", {})
-    p.write(path, cfg)
-    with pytest.raises(ValueError, match="Checksum mismatch"):
+    assert cfg["source"] == "baseline_catalog"
+    p.write(path, {**cfg, "history_dataset": "history.json"})
+    p.write(tmp_path / "history.json", {"symbol_aliases": {}})
+    with pytest.raises(ValueError, match="Wrong F334 aliases"):
         p.export_holdings(path)
+
+
+def test_f334_round_robin_keeps_late_support_and_breaks_ties():
+    routes = {str(i): records([f"{j * 10 + i:06d}" for j in range(100)]) for i in range(10)}
+    routes["9"].append((101, "000000", "000000", 0.0))
+    pool, ranks = p._f334_pool(routes)
+    assert pool == [f"{i:06d}" for i in range(800)]
+    assert ranks[:, 0].tolist() == [1] + [151] * 8 + [101]
+    with pytest.raises(ValueError, match="800 distinct"):
+        p._f334_pool({"a": routes["0"]})
+
+
+def test_f334_route_csv_is_source_and_changes_require_new_hash(tmp_path):
+    day = "20210104"
+    path = tmp_path / (day + ".csv")
+    header = ",".join(p.HEADER) + "\n"
+    path.write_text(header + "2021-01-04,000001,r,published,v,0.1,1,long\n")
+    spec = {"version": "v", "files": {day: p.digest(path.read_bytes())}}
+    inputs = {"ordered_routes": ["r"], "routes": {"r": spec}, "limit": 150}
+    assert p._route_rows(inputs, {"r": tmp_path}, {}, day)["r"][0][1] == "000001"
+    path.write_text(header + "2021-01-04,000002,r,published,v,0.1,1,long\n")
+    with pytest.raises(ValueError, match="Source checksum"):
+        p._route_rows(inputs, {"r": tmp_path}, {}, day)
+    spec["files"][day] = p.digest(path.read_bytes())
+    assert p._route_rows(inputs, {"r": tmp_path}, {}, day)["r"][0][1] == "000002"
+
+
+def test_f334_probability_date_and_identity_isolation():
+    import io
+    import numpy as np
+
+    buf = io.BytesIO()
+    np.savez(
+        buf,
+        d=["2021-01-04", "2021-01-05"],
+        c=[0, 2, 3],
+        s=["000001", "000002", "000001"],
+        v=[0.1, 0.2, 0.9],
+    )
+    result = p._f334_month(buf.getvalue(), {"000001": "000003"})
+    assert result["20210104"] == {"000003": 0.1, "000002": 0.2}
+    assert result["20210105"] == {"000003": 0.9}
+    with pytest.raises(ValueError, match="Duplicate N-08"):
+        p._f334_month(buf.getvalue(), {"000001": "000002"})
