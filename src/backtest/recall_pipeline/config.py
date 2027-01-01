@@ -40,8 +40,8 @@ class RecallPipelineConfig:
     neutralization: str = "none"
     minimum_cross_section: int = 30
     minimum_listing_sessions: int = 20
-    candidate_per_factor: int = 100
-    top_n: int = 20
+    candidate_per_factor: int = 150
+    top_n: int = 100
     max_merged_candidates: int = DEFAULT_MERGED_CAP
     maximum_position_weight: float = 0.10
     target_invested_weight: float = 0.95
@@ -257,8 +257,11 @@ class RecallPipelineConfig:
             raise ValueError("minimum_cross_section must be at least 3")
         if self.minimum_listing_sessions < 0:
             raise ValueError("minimum_listing_sessions must be non-negative")
-        if type(self.max_merged_candidates) is not int or self.max_merged_candidates <= 0:
-            raise ValueError("max_merged_candidates must be a positive integer")
+        if (
+            type(self.max_merged_candidates) is not int
+            or not 1 <= self.max_merged_candidates <= DEFAULT_MERGED_CAP
+        ):
+            raise ValueError(f"max_merged_candidates must be within 1..{DEFAULT_MERGED_CAP}")
         if self.candidate_per_factor <= 0 or self.top_n <= 0:
             raise ValueError("candidate_per_factor and top_n must be positive")
         if not 0 < self.maximum_position_weight <= 1:

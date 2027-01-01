@@ -204,7 +204,7 @@ def _event_stats(events: dict[tuple[int, int], dict[str, list[dict]]], year: int
     return same, other
 
 
-def _rank_candidates(stats: dict[str, list[dict]], mode: str, limit: int = 100):
+def _rank_candidates(stats: dict[str, list[dict]], mode: str, limit: int = 150):
     ranking = []
     for symbol, values in stats.items():
         if not values:

@@ -5,10 +5,10 @@
   "source": "baseline_catalog",
   "scope": "published",
   "recall_config": "recall_pipeline.example.json",
-  "calendar_manifest": "../../quant_etl/output/rank/datasets/r1_20000104_20251231_002/metadata/calendar.csv",
-  "identity_manifest": "../../quant_etl/output/rank/temp/builds/r1_20000104_20251231_002/quality/aliases.json",
+  "calendar_manifest": "../../quant_etl/output/rank/datasets/r1_20000104_20251231_003/metadata/calendar.csv",
+  "identity_manifest": "../../quant_etl/output/rank/temp/builds/r1_20000104_20251231_003/quality/aliases.json",
   "output_root": "../output/recall_fusion_pipeline",
-  "start": "2016-01-04",
+  "start": "2000-01-04",
   "end": "2025-12-31",
   "budget": 500,
   "policy_version": "1.0.0",
@@ -66,5 +66,5 @@
   },
   "maturity_rule": "valid and matured only",
   "warmup_rule": "no inferred availability",
-  "skill_version": "1.0.0"
+  "skill_version": "1.1.1"
 }

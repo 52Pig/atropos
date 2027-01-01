@@ -1145,9 +1145,17 @@ def test_merged_cap_before_model_and_stage_identity(pipeline_runner, monkeypatch
         assert candidates == sources
 
 
+def test_rank_default_and_example_keep_100(pipeline_runner):
+    cfg = pipeline_runner.config
+    assert RecallPipelineConfig(backtest=cfg.backtest, output_root=cfg.output_root).top_n == 100
+    example = Path(__file__).resolve().parents[1] / "config" / "recall_pipeline.example.json"
+    assert RecallPipelineConfig.from_json(example).top_n == 100
+    assert cfg.top_n == 3  # Explicit experiment settings still override the default.
+
+
 def test_merged_cap_defaults_and_validation(pipeline_runner):
-    assert pipeline_runner.config.max_merged_candidates == 500
-    for invalid in (0, -1, True, 2.5, "500"):
+    assert pipeline_runner.config.max_merged_candidates == 800
+    for invalid in (0, -1, True, 2.5, "500", 801):
         with pytest.raises(ValueError, match="max_merged_candidates"):
             replace(pipeline_runner.config, max_merged_candidates=invalid).validate()
 

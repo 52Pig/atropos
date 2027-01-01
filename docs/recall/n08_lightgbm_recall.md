@@ -214,14 +214,14 @@ Atropos 按年度加载对应 Engine，与 vol_20 使用同日同股票池、分
 
 ### 交付边界
 
-1. Forge 负责按年训练、ONNX 转换、TensorRT 导出与一致性验收。按顺序交付 `n08_early_lightgbm` 和 `n08_lightgbm_v2` 两批。每批含 freeze.json、result.json 及每年 `YYYY/lgb/` 下的 model.engine、leaf_values.npy、manifest.json、comparison.json。原清单保留 research_only，Atropos 单独记录发布决策。逻辑回归、十三特征、训练权重和 ONNX 都不进入运行包。
-2. quant_etl 提供十列 feature_schema.json、manifest.json 以及 features 中 2016–2025 的 120 个月无标签分区。离线导入复制到 Atropos，运行时无需访问兄弟仓库。安装目标必须为新目录。下列命令在 Atropos 根目录使用兼容的 Python 和 GPU 环境执行，三个环境变量指向已交付的源目录。
+1. Forge 负责按年训练、ONNX 转换、TensorRT 导出与一致性验收。按顺序交付 `n08_early_lightgbm` 和 `n08_lightgbm_v2` 两批，另用 --history 提供 2000–2015 批次。每批含 freeze.json、result.json 及每年 `YYYY/lgb/` 下的 model.engine、leaf_values.npy、manifest.json、comparison.json。原清单保留 research_only，Atropos 单独记录发布决策。逻辑回归、十三特征、训练权重和 ONNX 都不进入运行包。
+2. quant_etl 提供十列 feature_schema.json、manifest.json 以及 features 中 2000–2025 的 312 个月无标签分区。离线导入复制到 Atropos，运行时无需访问兄弟仓库。安装目标必须为新目录。下列命令在 Atropos 根目录使用兼容的 Python 和 GPU 环境执行，仅适用于全新安装。
 
 ```powershell
-python src/recall/recall_n08_lightgbm.py install --batches $env:N08_EARLY $env:N08_LATE --dataset $env:N08_DATASET
+python src/recall/recall_n08_lightgbm.py install --root output/models/recall/n08_lightgbm/1.1.0/2000_2025 --batches ../Hephaestus-Forge/output/recall/n08_early_lightgbm ../Hephaestus-Forge/output/recall/n08_lightgbm_v2 --dataset ../quant_etl/output/n08_lightgbm_dataset/2015_2025/v1 --history ../Hephaestus-Forge/output/recall/n08_history_2000_2015 ../quant_etl/output/n08_lightgbm_dataset/history_2000_2015/v1
 ```
 
-3. 部署目录为 `output/models/recall/n08_lightgbm/1.1.0/`，输入为 `output/inputs/n08_lightgbm/1.1.0/`。发布清单 release.json 的 SHA-256 必须与配置 model_sha256 一致。按信号年加载对应 Engine，其输出为逐树叶节点编号，按该年叶值表以 float64 依树序累加后取 sigmoid。禁止跨年借用。按分数降序、同分六位代码升序独立取前 100。模型包和数据通过文件交付，不随 Git 分发。换机需确认 GPU、TensorRT、CUDA 和 PyTorch 兼容性，重导出后重新验收指纹及结果。
+3. 部署目录为 `output/models/recall/n08_lightgbm/1.1.0/2000_2025/`，输入为 `output/inputs/n08_lightgbm/1.1.0/`。发布清单 release.json 的 SHA-256 必须与配置 model_sha256 一致。按信号年加载对应 Engine，其输出为逐树叶节点编号，按该年叶值表以 float64 依树序累加后取 sigmoid。禁止跨年借用。按分数降序、同分六位代码升序独立取前 100。模型包和数据通过文件交付，不随 Git 分发。换机需确认 GPU、TensorRT、CUDA 和 PyTorch 兼容性，重导出后重新验收指纹及结果。
 4. 本机重放采用 Python 3.9、PyArrow 19.0.1、TensorRT 10.12.0.36 和 RTX 5090 Laptop。仅在需要复验时执行，下例要求输出目录尚不存在。
 
 ```powershell
@@ -229,7 +229,18 @@ $env:PYTHONPATH = "$PWD\output\runtime\n08_cp39"
 $env:PATH = "$env:PYTHONPATH\tensorrt_libs;$env:PATH"
 $config = Get-Content config/recall_pipeline.local.json -Raw -Encoding UTF8 | ConvertFrom-Json
 $route = $config.recall_pipeline.factors | Where-Object name -eq 'n08_lightgbm'
-python src/recall/recall_n08_lightgbm.py replay --sha256 $route.params.model_sha256 --output output/n08_verify/holdings
+python src/recall/recall_n08_lightgbm.py replay --root output/models/recall/n08_lightgbm/1.1.0/2000_2025 --sha256 $route.params.model_sha256 --output output/n08_verify/holdings
 ```
 
-5. 本次独立重放与两段原冻结报告逐日比对，仅替换状态与版本后 CSV 字节一致，共 2,430 日、243,000 行。发布名单在 `output/recall_pipeline/baseline_catalog/2000_2025/routes/n08_lightgbm/holdings/YYYYMMDD.csv`。新研究直接复用独立文件，校验 route_manifest.json 的模型指纹和逐日哈希。九路全期共校验 21,870 份文件。未提供 2016 年之前及 2025 年以后的适用模型，不用空池填补。
+5. 本次独立重放与两段原冻结报告逐日比对，仅替换状态与版本后 CSV 字节一致，共 2,430 日、243,000 行。发布名单在 `output/recall_pipeline/baseline_catalog/2000_2025/routes/n08_lightgbm/holdings/YYYYMMDD.csv`。新研究直接复用独立文件，校验 route_manifest.json 的模型指纹和逐日哈希。上述数字对应原 2016–2025 批次。
+
+
+### 2000–2025 全期回放
+
+2000–2015 年新增 16 折，预测年 Y 的训练数据仅取 Y−5 至 Y−1 的 60 个月，标签必须在上年末截止日前成熟。逐折主键未匹配数为零。2000 年预测需要 1995–1999 年训练数据，特征预热追溯至 1994 年 9 月。
+
+早期历史涉及 924 只股票，其中 765 只来自 Baostock，159 只使用新浪日线与按生效日应用的复权因子。结合本地名称变更及参考记录重放状态。35,017 条交叉核验记录中剔除 19 条冲突，另排除 1,066 条状态未知和 23 条量额不明记录。跨年衔接的 822 只股票价格一致。1996-12-16 前按无统一涨跌停处理，早期训练标签独立保存。供应商首次可用时间与历史修订链仍缺证据，本批用于历史研究，不能据此认定数据已通过完整 PIT 审计。
+
+每折抽样校验原生模型、ONNX 与 Engine 的 Top100，顺序一致。全期独立重放新增 3,871 日，原 2,430 日 CSV 字节一致。N-08 共 627,721 股次，84 日不足 100 只，最少为 2006-06-30 的 24 只。逐日核对这 84 日的输入与输出股票集合完全一致，未补位。逐日数量见 route_manifest.json 的 under_100。模型清单 SHA-256 为 `5b5540d455465dc750733c99299533e240aed8a1dfee8fca50976b68b850d56d`。
+
+十路各 6,301 份独立日文件，共 63,010 份，覆盖 2000-01-04 至 2025-12-31。N-08 补入 16 个年度模型，保留原 2016–2025 名单。融合层可读取全期，新结果须单独评估。原 F51 不变。

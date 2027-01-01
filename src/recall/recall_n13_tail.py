@@ -13,7 +13,7 @@ except ImportError:
 import numpy as np
 import pandas as pd
 
-LIMIT = 100
+LIMIT = 150
 WINDOW = 21
 WEIGHT = 400
 
@@ -87,7 +87,7 @@ def select_tail(bars, percentiles, anchor, eligible, *, excluded=None):
             raise ValueError("Expected a boolean exclusion mask on the frozen stock axis")
         keep = ~excluded[ids]
         ids, scores = ids[keep], scores[keep]
-    return ids[:LIMIT], scores[:LIMIT]
+    return ids[:100], scores[:100]  # 保留 v1 历史回放口径
 
 
 def independent_tail(bars, symbols, tradable):

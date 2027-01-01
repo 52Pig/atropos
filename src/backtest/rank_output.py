@@ -11,7 +11,7 @@ from collections import Counter
 from datetime import datetime
 from pathlib import Path, PureWindowsPath
 
-from recall.combine import round_robin_candidates
+from recall.combine import FUSION_OUTPUT_CAP, round_robin_candidates
 
 from .recall_pipeline.baseline_catalog import published_route_specs, validate_baseline_catalog
 
@@ -267,8 +267,8 @@ def replay_pool(config, config_path, build, verify_only=False, audit_targets=Non
         raise ValueError("Invalid full-history calendar")
     specs = published_route_specs(config.factors)
     routes = [r["name"] for r in specs]
-    budget = config.max_merged_candidates
-    if not routes or len(set(routes)) != len(routes) or not 1 <= budget <= 500:
+    budget = min(config.max_merged_candidates, FUSION_OUTPUT_CAP)
+    if not routes or len(set(routes)) != len(routes) or budget < 1:
         raise ValueError("Invalid published routes or budget")
     pool_id = f"published{len(routes)}_{days[0]}_{days[-1]}_{catalog_hash[:10]}"
     base = Path(__file__).resolve().parents[2] / "output/rank_pipeline/pools"

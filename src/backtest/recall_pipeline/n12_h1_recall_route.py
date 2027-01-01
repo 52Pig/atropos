@@ -107,7 +107,7 @@ def run(
     status_path: Path,
     listing_root: Path,
     calendar_path: Path,
-    top_k: int = 100,
+    top_k: int = 150,
     timeout_seconds: float = 10800,
 ) -> Path:
     if end < start or not 1 <= top_k <= 500 or timeout_seconds <= 0:
@@ -425,7 +425,7 @@ def main() -> None:
     parser.add_argument("--calendar", type=Path, required=True)
     parser.add_argument("--start", type=date.fromisoformat, default=date(2021, 1, 1))
     parser.add_argument("--end", type=date.fromisoformat, default=date(2025, 12, 31))
-    parser.add_argument("--top-k", type=int, default=100)
+    parser.add_argument("--top-k", type=int, default=150)
     parser.add_argument("--timeout-seconds", type=float, default=10800)
     parser.add_argument("--evaluate-existing", type=Path)
     args = parser.parse_args()

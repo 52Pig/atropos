@@ -243,13 +243,15 @@ def export_target_review(path, dataset):
     from tempfile import TemporaryDirectory
 
     cfg = read(path)
-    name = {"F51": "F51_v1.0.0", "F51_8route_fallback": "F51_8route_fallback_2000_2015"}[
-        cfg["policy"]
-    ]
+    name = {
+        "F334": "F334_v1.0.0",
+        "F51": "F51_v1.0.0",
+        "F51_8route_fallback": "F51_8route_fallback_2000_2015",
+    }[cfg["policy"]]
     pool = ROOT / "pools" / name
     manifest = read(pool / "manifest.json")
     require(manifest["policy"] == cfg["policy"], "Wrong review pool")
-    if name == "F51_v1.0.0":
+    if name in ("F51_v1.0.0", "F334_v1.0.0"):
         require(manifest["manifest_sha256"] == cfg["manifest_sha256"], "Wrong release")
     alias_hash = digest(
         encode(
@@ -536,6 +538,7 @@ def compare(u, a, s, v, y):
         missed_outside=len(y - u),
         cut_hits=g - h,
         cut=len(u - s),
+        output_target_share=ratio(h, len(s)),
         retention=keep,
         delta_retention=difference(keep, ratio(base["hits"], g)),
         loss_rate=ratio(g - h, g),
@@ -711,6 +714,7 @@ def summarize(rows):
         days=len(rows),
         totals=totals,
         valid_days={k: sum(r[k] is not None for r in rows) for k in fields},
+        total_output_target_share=ratio(totals["hits"], totals["sent"]),
         total_retention=ratio(totals["hits"], totals["union_hits"]),
         total_precision=ratio(totals["hits"], totals["valid_n"]),
         total_recall=ratio(totals["hits"], totals["target_n"]),
@@ -856,7 +860,7 @@ def html(summary):
         """<!doctype html><html lang="zh"><meta charset="utf-8"><title>九路召回融合 · 历史回放</title>
 <style>body{margin:3% auto;width:94%;font:15px/1.65 system-ui;color:#18364a;background:#f4f7fa}h2{border-top:3px solid #12817b;padding-top:20px}table{background:white;border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;margin:14px 0}td,th{text-align:right;padding:8px;border-bottom:1px solid #dae4ea}th{color:white;background:#16364b}td:first-child,th:first-child{text-align:left}strong{color:#006b60}details{margin:12px 0}summary{cursor:pointer;font-weight:600}</style>
 <h1>九路召回融合 · 历史回放</h1>
-<p>F00 发布顺序轮询 · F01 全并集 · F02 倒数名次融合（K=60） · F03 支持路数。预算 500，保留率用总量比，其余主指标按日等权。区间为 20 日移动区块配对重采样 2,000 次的 95% 区间。</p>"""
+<p>F00 发布顺序轮询 · F01 全并集 · F02 倒数名次融合（K=60） · F03 支持路数。固定预算 500，以相同输入和成熟日期下输出的累计目标命中数最大化为目标。输出目标股留存比例 = 输出命中目标股总数 ÷ 实际输出股票总数。输入目标股留存比例 = 输出命中目标股总数 ÷ 输入命中目标股总数。上限仅适用于标准融合方案，容量对照按实际数量计算。区间为 20 日移动区块配对重采样 2,000 次的 95% 区间。</p>"""
     ]
     parts.append(
         f"<p>冻结 {summary['requested']} 日，成熟 {summary['mature']} 日。排除 {escape(str(summary['excluded']))}。同路别名重复 {summary['alias_collisions']} 股次，仅首名计票，保留原名次。历史研究，禁止自动发布。旧报告逐日对账 {escape(str(summary['legacy']))}。</p>"
@@ -965,13 +969,15 @@ def html(summary):
         parts.append(f"<h2>{period} · {methods['F00']['days']} 个成熟日</h2>")
         parts.append(
             table(
-                "方法 发送 有效 命中 目标保留率 Precision Recall F1 并集外漏选 截断命中损失",
+                "方法 累计输出命中 日均输出命中 日均发送 日均有效 输出目标股留存比例（最多500只） 输入目标股留存比例（最多800只） Precision Recall F1 并集外漏选 截断命中损失",
                 [
                     [
                         k,
+                        v["totals"]["hits"],
+                        v["hits"],
                         v["sent"],
                         v["valid_n"],
-                        v["hits"],
+                        pct(ratio(v["totals"]["hits"], v["totals"]["sent"])),
                         *[pct(v[f]) for f in ("total_retention", "precision", "recall", "f1")],
                         v["missed_outside"],
                         v["cut_hits"],
@@ -1060,7 +1066,7 @@ def html(summary):
                             " / ".join(fmt(x) for x in v["ci"]["vs_f37"]),
                             v["added_vs_f37"],
                         ]
-                        for k, v in sorted(methods.items(), key=lambda kv: -kv[1]["net_hits"])
+                        for k, v in sorted(methods.items(), key=lambda kv: -kv[1]["hits"])
                         if k in HYBRIDS
                     ],
                 )
@@ -1115,7 +1121,7 @@ def html(summary):
                 and v["ci"].get("net_hits", [0])[0] > 0
             )
             parts.append(
-                f"<p><strong>{k} {'达到阶段门槛' if passed else '未达阶段门槛'}</strong>　与 85% / 18.5% / +5 的差值及与优秀档 90% / 19.5% / +10 的差值（保留率、精度、净增命中） "
+                f"<p><strong>{k} {'达到阶段门槛' if passed else '未达阶段门槛'}</strong>　与 85% / 18.5% / +5 的差值及与优秀档 90% / 19.5% / +10 的差值（输入目标股留存比例、精度、净增命中） "
                 + "；".join(" / ".join([pct(a), pct(b), fmt(c)]) for a, b, c in v["gaps"])
                 + "</p>"
             )
@@ -1166,7 +1172,7 @@ def html(summary):
         parts.append(
             "<details><summary>规模、保留与替换分母（日均）</summary>"
             + table(
-                "方法 并集 目标 并集命中 截断数 目标损失率 候选保留率 Δ目标保留率 新增有效 挤出数 挤出有效",
+                "方法 并集 目标 并集命中 截断数 目标损失率 候选保留率 Δ输入目标股留存比例 新增有效 挤出数 挤出有效",
                 [
                     [
                         k,
@@ -1234,7 +1240,7 @@ def html(summary):
         else "F04、F05 阻塞，按 p=1 保留在四项检验族。"
     )
     parts.append(
-        f"<h2>验证边界</h2>{boundary}{BLOCKED}历史别名和模拟截止未通过生产 PIT 认证。全并集超出现有排序容量，未验证同模型 Top20、延迟、内存及独立前向期。保留原轮询。<p>技能 1.0.0 · 详见 <a href='summary.json'>汇总</a>、<a href='daily.csv'>逐日明细</a>、<a href='manifest.json'>清单</a>。</p>"
+        f"<h2>验证边界</h2>{boundary}{BLOCKED}历史别名和模拟截止未通过生产 PIT 认证。全并集超出现有排序容量，未验证同模型 Top20、延迟、内存及独立前向期。保留原轮询。<p>报告模板 1.1.1 · 详见 <a href='summary.json'>汇总</a>、<a href='daily.csv'>逐日明细</a>、<a href='manifest.json'>清单</a>。</p>"
     )
     parts.append(
         "<h3>逐日诊断下载</h3>"
@@ -1845,7 +1851,7 @@ b{display:inline-block;background:#149488;height:10px;margin-left:8px}
 summary{cursor:pointer}article{background:white;border-left:5px solid #149488;padding:12px}</style>
 <h1>九路召回融合 · 七轮全景</h1>
 <article>37 项登记 ｜ 29 项固定 500 只（含 F00） ｜ 2 项容量对照 ｜ 6 项缺数据
-<br>按日均净增命中降序，同值并列。保留率用总命中除以并集总命中，P、R、F1 按交易日等权。点击列名可排序。</article>"""
+<br>按日均输出命中降序（同日集等价于累计命中降序），同值并列。输出目标股留存比例 = 输出命中目标股总数 ÷ 实际输出股票总数。输入目标股留存比例 = 输出命中目标股总数 ÷ 输入命中目标股总数。上限仅适用于标准融合方案，容量对照按实际数量计算。P、R、F1 按交易日等权。点击列名可排序。</article>"""
     ]
     parts.append(
         f"<p>冻结 {result['requested']} 日，成熟 {result['mature']} 日。未成熟日 {', '.join(result['excluded'])}。两段均参与选型。原轮询保持不变。</p>"
@@ -1865,10 +1871,10 @@ summary{cursor:pointer}article{background:white;border-left:5px solid #149488;pa
         )
     for period in sorted(result["periods"], reverse=True):
         methods = result["periods"][period]
-        order = sorted(set(methods) - {"F01"}, key=lambda k: (-methods[k]["net_hits"], k))
+        order = sorted(set(methods) - {"F01"}, key=lambda k: (-methods[k]["hits"], k))
         best = methods[order[0]]
         parts.append(
-            f"<h2>{period} · {best['days']} 日</h2><article>日均净增最高 <strong>{order[0]} {best['net_hits']:+.3f} 只</strong>，领先次席 {methods[order[1]]['gap_to_leader']:.3f} 只。全榜同时区间半宽 {best['radius']:.3f} 只。"
+            f"<h2>{period} · {best['days']} 日</h2><article>日均输出命中最高 <strong>{order[0]} {best['hits']:.3f} 只</strong>，领先次席 {methods[order[1]]['gap_to_leader']:.3f} 只。全榜同时区间半宽 {best['radius']:.3f} 只。"
         )
         passed = [
             k
@@ -1879,18 +1885,20 @@ summary{cursor:pointer}article{background:white;border-left:5px solid #149488;pa
             and methods[k]["ci"]["net_hits"][0] > 0
         ]
         parts.append(
-            f" 达到研究门槛 {len(passed)} 项。榜首距 85% 保留、18.5% 精度、日增 5 只分别差 {85 - best['total_retention'] * 100:.3f} pp、{18.5 - best['precision'] * 100:.3f} pp、{5 - best['net_hits']:.3f} 只。另需区间下限大于零。</article>"
+            f" 达到辅助验收门槛 {len(passed)} 项。榜首距 85% 输入目标股留存比例、18.5% 精度、日增 5 只分别差 {85 - best['total_retention'] * 100:.3f} pp、{18.5 - best['precision'] * 100:.3f} pp、{5 - best['net_hits']:.3f} 只。另需区间下限大于零。</article>"
         )
         rows = []
         for k in order:
             v = methods[k]
-            rank = 1 + sum(methods[j]["net_hits"] > v["net_hits"] for j in order)
+            rank = 1 + sum(methods[j]["hits"] > v["hits"] for j in order)
             rows.append(
                 [
                     f"{rank:02}  {k} {plan['names'][k]}",
+                    v["totals"]["hits"],
+                    v["hits"],
                     f"{v['net_hits']:+.3f}",
                     " ~ ".join(f"{n:.3f}" for n in v["ci"]["net_hits"]),
-                    v["hits"],
+                    pct(ratio(v["totals"]["hits"], v["totals"]["sent"])),
                     *[pct(v[f]) for f in ("total_retention", *METRICS)],
                     v["added_hits"],
                     v["lost_hits"],
@@ -1901,7 +1909,7 @@ summary{cursor:pointer}article{background:white;border-left:5px solid #149488;pa
                 ]
             )
         grid = table(
-            "排名及方法 日净增 95%区间 日命中 保留率 Precision Recall F1 带入 挤出 最差年 最差252日 正窗口占比 Holm",
+            "排名及方法 累计输出命中 日均输出命中 日净增 净增95%区间 输出目标股留存比例（最多500只） 输入目标股留存比例（最多800只） Precision Recall F1 带入 挤出 最差年 最差252日 正窗口占比 Holm",
             rows,
         )
         parts.append("<section>" + grid + "</section>")
@@ -1939,9 +1947,10 @@ summary{cursor:pointer}article{background:white;border-left:5px solid #149488;pa
         )
     )
     parts.append(f"<p>{escape(str(result['routes']))}</p>")
-    parts.append("""<p>技能 1.0.0 · 模拟截止与历史身份映射未通过生产 PIT 验收。缺独立前向、固定模型 Top20、延迟和内存验证。
+    parts.append("""<p>报告模板 1.1.1 · 模拟截止与历史身份映射未通过生产 PIT 验收。缺独立前向、固定模型 Top20、延迟和内存验证。
 <a href="daily.csv">逐日</a> · <a href="dynamic.csv">动态</a> · <a href="summary.json">分年及区间</a> · <a href="manifest.json">指纹</a></p>
 <script>document.querySelectorAll('section th').forEach((th,i)=>{
+i=th.cellIndex
 th.style.cursor='pointer'
 th.onclick=()=>{const body=th.closest('table').tBodies[0]
 const dir=th.dataset.dir==='desc'?1:-1
@@ -1950,3 +1959,29 @@ const val=r=>parseFloat(r.cells[i].textContent)
 Array.from(body.rows).sort((a,b)=>Number.isNaN(val(a))-Number.isNaN(val(b))||dir*(val(a)-val(b))).forEach(r=>body.append(r))}})
 </script></html>""")
     return "".join(parts)
+
+
+def fusion_research_top_three(periods, rules):
+    """仅在同批回放中选研究前三。不可在当日候选生成或发布配置中调用。"""
+    recent = periods["2021–2025"]["methods"]
+    earlier = periods["2016–2020"]["methods"]
+    keys = list(rules)
+    require(len(keys) >= 3 and len(set(keys)) == len(keys), "Invalid contenders")
+    for group in (recent, earlier):
+        ref = group["F51"]
+        for key in keys:
+            row = group[key]
+            require(
+                row["days"] == ref["days"] > 0
+                and row["totals"]["sent"] == ref["totals"]["sent"]
+                and row["totals"]["union_hits"] == ref["totals"]["union_hits"],
+                "Incompatible fusion evaluation",
+            )
+    return sorted(
+        keys,
+        key=lambda key: (
+            -recent[key]["totals"]["hits"],
+            -earlier[key]["totals"]["hits"],
+            key,
+        ),
+    )[:3]

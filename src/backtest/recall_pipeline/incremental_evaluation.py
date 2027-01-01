@@ -23,7 +23,7 @@ from .storage import evaluation_output_root, sha256_file, write_csv, write_json
 
 
 DEFAULT_STRATEGIES = ("momentum_60_skip_1", "reversal_5", "reversal_20")
-DEFAULT_BUDGETS = (100, 200, 300, DEFAULT_MERGED_CAP)
+DEFAULT_BUDGETS = (100, 200, 300, 500, DEFAULT_MERGED_CAP)
 DEFAULT_BLOCK_LENGTH = 20
 DEFAULT_BOOTSTRAP_ITERATIONS = 2000
 DEFAULT_RANDOM_SEED = 20261216

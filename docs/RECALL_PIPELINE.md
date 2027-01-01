@@ -46,9 +46,9 @@ output/recall_pipeline/baseline_catalog/<period>/
 
 `catalog.json` 只登记当前基线路由及其独立目录、版本、状态和文件指纹。新策略研究启动时先读取 `catalog.json`，再逐路校验候选文件是否覆盖研究日期、哈希是否一致、manifest 是否完整。缺少任何登记基线路由、日期文件或校验信息时，任务必须报告缺失项并停止基线对比，不能自动重算基线，也不能把缺失路由静默当作空候选。
 
-默认基线目录为 `output/recall_pipeline/baseline_catalog/2000_2025/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。原八路各 6,301 份，新增 N-08 共 2,430 份，合计 52,838 份。九路共同覆盖 2016–2025，2000–2015 仅原八路有数据，九路请求超出覆盖期须报缺。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
+当前十路 Top150 目录为 `output/recall_pipeline/baseline_catalog/2000_2025_top150/`，原 Top100 目录为 `output/recall_pipeline/baseline_catalog/2000_2025/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。十路各 6,301 份独立日文件，共 63,010 份，覆盖 2000-01-04 至 2025-12-31。N-08 补入 16 个年度模型，保留原 2016–2025 名单。各年仅用对应年度模型。原版逐路核验见 Top100 目录 `coverage_10_routes.md`。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
 
-2000 年 R-21 用上年日线重建，详见 [R-21 数据限制](recall/same_month_limit_up_recall.md)。2026-12-29 起，2000–2025 全期可用的原八路中，最后两路为 H1 和 [N13-5258 Tail](recall/n13_5258_tail.md)。这两路及第九路 [N-08](recall/n08_lightgbm_recall.md) 通过 `candidate_source=baseline_catalog` 复用逐日独立文件。每路最多 100 只，评价时合并去重至 500 只。
+2000 年 R-21 用上年日线重建，详见 [R-21 数据限制](recall/same_month_limit_up_recall.md)。2026-12-29 起，2000–2025 全期可用的原八路中，最后两路为 H1 和 [N13-5258 Tail](recall/n13_5258_tail.md)。这两路、第九路 [N-08](recall/n08_lightgbm_recall.md) 和第十路 [N-18](recall/n18_ma_alignment.md) 通过 `candidate_source=baseline_catalog` 复用逐日独立文件。当前发布回放每路最多 150 只，合并去重上限 800 只，F334 输出上限 500 只。F334 回放仅覆盖 2021–2025。
 
 配置中使用 `baseline_catalog_root` 指向该目录。可先单独执行：
 
@@ -146,7 +146,7 @@ python -m backtest.recall_pipeline all --config config\recall_pipeline.local.jso
 python -m backtest.recall_pipeline status --config config\recall_pipeline.local.json
 ```
 
-阶段二按[多路召回评估标准](RECALL_EVALUATION.md)合并 long 名单，超过 `max_merged_candidates` 时按名次、通道名称升序轮流去重截断。默认每路最多 100 只，评分输入最多 500 只，评分后最多选 20 只。`rank/daily_summary.csv` 中 `merged_count` 为截断前去重数，`rank_input_count` 为实际评分输入数，`candidate_count` 为模型返回分数的股票数，`selected_count` 为最终选出数。
+阶段二按[多路召回评估标准](RECALL_EVALUATION.md)合并 long 名单。默认每路最多 100 只，合并去重最多 800 只，融合后送入评分最多 500 只，评分后最多选 100 只。轮询按名次、通道名称升序取股。`rank/daily_summary.csv` 中 `merged_count` 为截断前去重数，`rank_input_count` 为实际评分输入数，`candidate_count` 为模型返回分数的股票数，`selected_count` 为最终选出数。
 
 `--force` 会删除并重建所选阶段的产物；重建阶段一也会删除依赖它的阶段二、三结果。修改行情、阶段一因子定义或回测设置会产生新的运行目录。只修改阶段二选股模型、`max_merged_candidates`、`top_n` 或 `selection_factor_scope` 时，运行身份不变，使用 `run_rank --force` 重建阶段二和阶段三。运行状态命令也会校验并读取行情文件指纹，数据目录较大时需要等待。
 

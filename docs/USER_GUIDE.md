@@ -84,7 +84,7 @@ python -m backtest.prepare_recall_market --input D:\tool\dataset\source_data\qua
 
 ### 对照标准标签评价策略
 
-阶段一输出 Top 100 可按 `recall_target` 评价 Recall、Precision、Lift、候选 5 日收益及其相对共同池的超额；同时统计 Top 100 对当日 `rank_target` 前 20 名的覆盖。阶段二 Top 20 则同时报告 5 日收益达标命中和 `rank_target` 覆盖。评价器只在候选/预测产物已经生成后运行：
+阶段一单路上限 150、多路去重上限 800、融合上限 500。历史 Top 100 可按 `recall_target` 评价 Recall、Precision、Lift、候选 5 日收益及其相对共同池的超额；同时统计 Top 100 对当日 `rank_target` 前 20 名的覆盖。阶段二默认选出 Top 100，仍按原标准同时报告 5 日收益达标命中和 `rank_target` 覆盖。评价器只在候选/预测产物已经生成后运行：
 
 ```powershell
 python -m backtest.recall_pipeline.label_evaluation --recall-dir <run目录>\recall --dataset-root output\evaluation_datasets\recall_rank_targets\v2 --rank-dir <run目录>\rank
@@ -119,8 +119,8 @@ Copy-Item config\recall_pipeline.example.json config\recall_pipeline.local.json
     "selection_factor_scope": "published",
     "minimum_listing_sessions": 20,
     "candidate_per_factor": 100,
-    "max_merged_candidates": 500,
-    "top_n": 20,
+    "max_merged_candidates": 800,
+    "top_n": 100,
     "maximum_position_weight": 0.05,
     "target_invested_weight": 0.95
   }

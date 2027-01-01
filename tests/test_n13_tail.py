@@ -77,13 +77,17 @@ def test_published_tail_uses_catalog_without_loading_market_data(tmp_path, monke
     def check(root, start, end, factors):
         assert Path(root) == tmp_path / "catalog"
         published = [f for f in factors if f.get("status") == "published"]
-        assert len(published) == 9
+        assert len(published) == 10
+        n18 = published.pop()
+        assert n18["name"] == "n18_ma_alignment"
+        assert n18["version"] == "0.1.0"
+        assert n18["params"] == {"top_k": 150, "candidate_source": "baseline_catalog"}
         assert published[-1]["name"] == "n08_lightgbm"
         assert published[-1]["version"] == "1.1.0"
         assert published[-1]["params"]["candidate_source"] == "baseline_catalog"
         assert published[-2]["name"] == "n13_5258_tail"
         assert published[-2]["version"] == "2.0.1"
-        assert published[-2]["params"] == {"top_k": 100, "candidate_source": "baseline_catalog"}
+        assert published[-2]["params"] == {"top_k": 150, "candidate_source": "baseline_catalog"}
         return {"status": "validated"}
 
     monkeypatch.setattr(cli, "validate_baseline_catalog", check)
@@ -95,7 +99,7 @@ def test_published_tail_uses_catalog_without_loading_market_data(tmp_path, monke
 def test_independent_tail_small_universe_missing_st_ties_and_cap():
     from recall.recall_n13_tail import independent_tail
 
-    symbols = [f"{i:06d}" for i in range(105, 0, -1)]
+    symbols = [f"{i:06d}" for i in range(155, 0, -1)]
     bars = np.ones((21, len(symbols), 7))
     tradable = np.ones(len(symbols), dtype=bool)
     tradable[-1] = False
@@ -103,7 +107,7 @@ def test_independent_tail_small_universe_missing_st_ties_and_cap():
     bars[10, -3, 5] = 0
     bars[12, -4, 1] = 0.5
     result = independent_tail(bars, symbols, tradable)
-    assert list(result) == [f"{i:06d}" for i in range(5, 105)]
+    assert list(result) == [f"{i:06d}" for i in range(5, 155)]
     assert independent_tail(bars[:, ::-1], symbols[::-1], tradable[::-1]) == result
     assert independent_tail(bars, symbols, ~np.ones_like(tradable)) == {}
 

@@ -24,7 +24,7 @@
   "max_drawdown_stop": 0.0,
   "recall_pipeline": {
     "pipeline_id": "daily_recall",
-    "baseline_catalog_root": "../output/recall_pipeline/baseline_catalog/2000_2025",
+    "baseline_catalog_root": "../output/recall_pipeline/baseline_catalog/2000_2025_top150",
     "factor_workers": 4,
     "output_root": "../output/recall_pipeline",
     "factors": [
@@ -129,7 +129,7 @@
           "evidence": "docs/recall/n12_recall_residual_analysis.md#h1-股票池过滤修正后的复验"
         },
         "params": {
-          "top_k": 100,
+          "top_k": 150,
           "universe": "v2_aligned_pit",
           "candidate_source": "baseline_catalog"
         }
@@ -145,7 +145,7 @@
           "evidence": "docs/recall/n13_5258_tail.md"
         },
         "params": {
-          "top_k": 100,
+          "top_k": 150,
           "candidate_source": "baseline_catalog"
         }
       },
@@ -160,10 +160,25 @@
           "evidence": "docs/recall/n08_lightgbm_recall.md"
         },
         "params": {
-          "top_k": 100,
+          "top_k": 150,
           "candidate_source": "baseline_catalog",
-          "model_release": "../output/models/recall/n08_lightgbm/1.1.0/release.json",
-          "model_sha256": "2e99f172dc26ecbe5ec88d8f28f6297768c3a3df1d219a06df22d5585d2ac395"
+          "model_release": "../output/models/recall/n08_lightgbm/1.1.0/2000_2025/release.json",
+          "model_sha256": "5b5540d455465dc750733c99299533e240aed8a1dfee8fca50976b68b850d56d"
+        }
+      },
+      {
+        "script": "recall_n18_ma_alignment",
+        "name": "n18_ma_alignment",
+        "recall_published": true,
+        "version": "0.1.0",
+        "release": {
+          "released_at": "2026-12-31",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/n18_ma_alignment.md"
+        },
+        "params": {
+          "top_k": 150,
+          "candidate_source": "baseline_catalog"
         }
       },
       {
@@ -209,9 +224,9 @@
     "neutralization": "none",
     "minimum_cross_section": 30,
     "minimum_listing_sessions": 20,
-    "candidate_per_factor": 100,
-    "max_merged_candidates": 500,
-    "top_n": 20,
+    "candidate_per_factor": 150,
+    "max_merged_candidates": 800,
+    "top_n": 100,
     "maximum_position_weight": 0.05,
     "target_invested_weight": 0.95,
     "selection_factor_scope": "published",

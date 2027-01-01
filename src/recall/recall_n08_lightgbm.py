@@ -120,22 +120,57 @@ class LogisticControlEngine(LightGBMEngine):
 ROUTE = "n08_lightgbm"
 VERSION = "1.1.0"
 BATCHES = ("2016_2020", "2021_2025")
+HISTORY_BATCH = "2000_2015"
 
 
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def install(root, inputs, batches, dataset):
+def _verify_history_folds(dataset, source, freeze, fields, start, stop):
+    """Verify the frozen training boundary without reading any label rows."""
+    report = dataset / "train/report.json"
+    if digest(report) != freeze["training"]:
+        raise ValueError("Wrong N-08 training report")
+    summary = json.loads(report.read_bytes())
+    if summary["feature_manifest_sha256"] != digest(dataset / "manifest.json"):
+        raise ValueError("Wrong N-08 history features")
+    for year in range(start, stop + 1):
+        model = source / str(year) / "lgb"
+        meta = json.loads((model / "manifest.json").read_bytes())
+        path = dataset / "train" / str(year) / "n08_manifest.json"
+        fold = summary["folds"][str(year)]
+        if (
+            digest(path) != meta["training"]
+            or meta["training"] != fold["manifests"]["n08"]["sha256"]
+        ):
+            raise ValueError(f"Wrong N-08 training fold {year}")
+        spec = json.loads(path.read_bytes())
+        cutoff = spec["train_cutoff"]
+        months = [f"{y}{m:02}.parquet" for y in range(year - 5, year) for m in range(1, 13)]
+        if (
+            spec["prediction_year"] != year
+            or spec["label_version"] != "v2"
+            or spec["feature_columns"] != fields
+            or cutoff[:4] != str(year - 1)
+            or [item["path"] for item in spec["files"]] != months
+            or any(item["max_maturity"] > cutoff for item in spec["files"])
+            or not json.loads((model / "comparison.json").read_bytes())["passed"]
+        ):
+            raise ValueError(f"Invalid N-08 history contract {year}")
+
+
+def install(root, inputs, batches, dataset, *, history=None):
     """Offline transfer only. Preserve Forge bytes and copy no training data."""
     import shutil
 
+    if len(batches) != len(BATCHES):
+        raise ValueError("Expected both original N-08 model batches")
     root.mkdir(parents=True, exist_ok=False)
     inputs.mkdir(parents=True, exist_ok=False)
     schema = root / "feature_schema.json"
     shutil.copyfile(dataset / schema.name, schema)
     fields = json.loads(schema.read_bytes())["fields"]
-    data = json.loads((dataset / "manifest.json").read_bytes())
     release = dict(
         route=ROUTE,
         version=VERSION,
@@ -145,9 +180,16 @@ def install(root, inputs, batches, dataset):
         years={},
         files={},
         inputs={},
-        days=[d for d in data["days"] if "2016" <= d[:4] <= "2025"],
+        days=[],
     )
-    for batch, source in zip(BATCHES, batches):
+    # Older folds have their own five-year training manifest and PIT feature shards.
+    sources = [(batch, source, dataset) for batch, source in zip(BATCHES, batches)]
+    if history is not None:
+        sources.insert(0, (HISTORY_BATCH, *history))
+    for batch, source, dataset in sources:
+        if digest(dataset / schema.name) != release["schema"]:
+            raise ValueError("Incompatible N-08 history schema")
+        data = json.loads((dataset / "manifest.json").read_bytes())
         target = root / batch
         target.mkdir()
         for name in ("freeze.json", "result.json"):
@@ -156,6 +198,14 @@ def install(root, inputs, batches, dataset):
         if freeze["schema"] != digest(schema) or freeze["features"] != fields or len(fields) != 10:
             raise ValueError("Wrong N-08 feature schema")
         start, stop = map(int, batch.split("_"))
+        sessions = [d for d in data["days"] if start <= int(d[:4]) <= stop]
+        if sessions != sorted(set(sessions)) or {int(d[:4]) for d in sessions} != set(
+            range(start, stop + 1)
+        ):
+            raise ValueError("Incomplete or unordered N-08 prediction calendar")
+        release["days"].extend(sessions)
+        if batch == HISTORY_BATCH:
+            _verify_history_folds(dataset, source, freeze, fields, start, stop)
         for year in range(start, stop + 1):
             sub = Path(str(year)) / "lgb"
             folder = target / sub
@@ -204,14 +254,21 @@ def load_release(path, expected):
     return meta
 
 
-def top100(symbols, scores):
+def top_candidates(symbols, scores, limit=150):
+    """按分数降序、代码升序截取独立候选，原 Top100 接口保留供历史核对。"""
+    if limit < 1:
+        raise ValueError("Invalid candidate limit")
     if (
         len(symbols) != len(scores)
         or not np.isfinite(scores).all()
         or len(set(symbols)) != len(symbols)
     ):
         raise ValueError("Invalid daily N-08 scores or duplicate symbols")
-    return np.lexsort((symbols, -scores))[:100]
+    return np.lexsort((symbols, -scores))[:limit]
+
+
+def top100(symbols, scores):
+    return top_candidates(symbols, scores, 100)
 
 
 def replay(path, expected, inputs, output):
@@ -242,7 +299,7 @@ def replay(path, expected, inputs, output):
                 if day != next(days, None) or not day.startswith(f"{year}-{month:02}-"):
                     raise ValueError(f"Wrong N-08 session {day}")
                 scores = engine.predict(day, x[i:j])
-                order = top100(symbols[i:j], scores)
+                order = top_candidates(symbols[i:j], scores)
                 with (output / (day.replace("-", "") + ".csv")).open(
                     "w", encoding="utf-8-sig", newline=""
                 ) as stream:
@@ -277,13 +334,14 @@ if __name__ == "__main__":
     parser.add_argument("--inputs", type=Path, default=Path("output/inputs") / ROUTE / VERSION)
     parser.add_argument("--batches", type=Path, nargs=2)
     parser.add_argument("--dataset", type=Path)
+    parser.add_argument("--history", type=Path, nargs=2, metavar=("MODELS", "DATASET"))
     parser.add_argument("--output", type=Path)
     parser.add_argument("--sha256")
     args = parser.parse_args()
     if args.action == "install":
         if not args.batches or not args.dataset:
             parser.error("install requires --batches and --dataset")
-        install(args.root, args.inputs, args.batches, args.dataset)
+        install(args.root, args.inputs, args.batches, args.dataset, history=args.history)
     else:
         if not args.output or not args.sha256:
             parser.error("replay requires --output and --sha256")

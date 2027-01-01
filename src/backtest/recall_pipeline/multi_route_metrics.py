@@ -11,7 +11,7 @@ from pathlib import Path
 from statistics import median
 from math import prod
 import numpy as np
-from recall.combine import round_robin_candidates
+from recall.combine import DEFAULT_MERGED_CAP, round_robin_candidates
 from .incremental_evaluation import (
     block_bootstrap_mean_interval,
     _random_expansion_metrics,
@@ -423,7 +423,7 @@ def _external(root, diagnostics, references, dataset_version):
 def compute(
     run_root: Path,
     output_path: Path,
-    cap: int = 500,
+    cap: int = DEFAULT_MERGED_CAP,
     *,
     dataset_root=None,
     baseline_routes=None,
@@ -601,7 +601,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-root", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--cap", type=int, default=500)
+    parser.add_argument("--cap", type=int, default=DEFAULT_MERGED_CAP)
     parser.add_argument("--dataset-root", type=Path)
     parser.add_argument("--baseline-routes", nargs="+")
     parser.add_argument("--added-routes", nargs="+")

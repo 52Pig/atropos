@@ -12,7 +12,8 @@ from typing import Iterable
 import numpy as np
 
 
-DEFAULT_MERGED_CAP = 500
+DEFAULT_MERGED_CAP = 800
+FUSION_OUTPUT_CAP = 500
 
 
 def normalize_recall_release(spec: dict) -> dict:
