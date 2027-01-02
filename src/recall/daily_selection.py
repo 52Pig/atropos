@@ -12,7 +12,7 @@ def main_board(symbol):
     return len(symbol) == 6 and symbol.isdigit() and symbol.startswith(PREFIXES)
 
 
-def prepare_window(bars, normal, cap, symbols):
+def prepare_window(bars, normal, cap, symbols, signal_date=None):
     """日期正序的 70 天原价转成倒序信号窗口。缺行、非正常交易和异常价格均不可压缩跳过。"""
     if bars.shape != (WINDOW, len(symbols), 8) or normal.shape != bars.shape[:2]:
         raise ValueError("Expected 70 aligned trading days")
@@ -33,6 +33,9 @@ def prepare_window(bars, normal, cap, symbols):
     # 不合格列用安全占位，禁止 NaN 进入分母或参与截面评分。
     return dict(
         symbols=symbols,
+        signal_date=signal_date,
+        high=np.where(eligible, high * weight, 1.0),
+        low=np.where(eligible, low * weight, 1.0),
         eligible=eligible,
         open=np.where(eligible, opening * weight, 1.0),
         close=np.where(eligible, close * weight, 1.0),
@@ -98,4 +101,4 @@ class DailySelectionFactor(Factor):
                 is not None
             )
         cap = np.array([caps.get(s, {}).get("market_cap", np.nan) for s in symbols], float) / 1e8
-        return self.select(prepare_window(bars, normal, cap, symbols))
+        return self.select(prepare_window(bars, normal, cap, symbols, date))

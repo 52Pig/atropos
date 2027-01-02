@@ -193,6 +193,12 @@ def _catalog_snapshot(path, cfg, validate, *, early=None, aliases=None):
     specs = [f for f in routes if f.get("status") == "published"]
     names = [f["name"] for f in specs]
     require(names and len(set(names)) == len(names), "Invalid routes")
+    # Published F334 replays keep their original channel order as recall grows.
+    if cfg.get("policy") == "F334" and "input_routes" in cfg:
+        frozen = cfg["input_routes"]
+        specs = [spec for spec in specs if spec["name"] in frozen]
+        names = [spec["name"] for spec in specs]
+        require(names == frozen and len(names) == 10, "Invalid F334 input routes")
     root = (conf.parent / recall["baseline_catalog_root"]).resolve()
     if early is not None:
         old = read(root / "catalog.eight_routes.json", early["catalog_sha256"])
@@ -235,7 +241,9 @@ def _catalog_snapshot(path, cfg, validate, *, early=None, aliases=None):
     catalog = catalog_meta["routes"]
     if cfg.get("policy") == "F334":
         require(
-            catalog_meta.get("status") == "complete" and set(names) == set(catalog),
+            catalog_meta.get("status") == "complete"
+            and set(names).issubset(catalog)
+            and ("input_routes" in cfg or len(names) == len(catalog)),
             "Incomplete F334 catalog",
         )
     inputs = {

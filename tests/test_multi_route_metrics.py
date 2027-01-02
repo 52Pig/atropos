@@ -6,6 +6,7 @@ import pytest
 from backtest.recall_pipeline.multi_route_metrics import (
     _comparison,
     _day,
+    _freeze,
     compute,
 )
 from backtest.recall_pipeline.recall_dashboard import render, validate
@@ -302,3 +303,17 @@ def test_random_f1_uses_same_capacity_and_retained_baseline_candidates():
     assert result["random_expected_hits"] == pytest.approx(0.5)
     assert result["random_expected_f1"] == pytest.approx(0.6)
     assert result["random_f1_advantage"] == pytest.approx(-0.2)
+
+
+def test_top150_survives_freeze_and_combination(tmp_path):
+    path = tmp_path / "holdings" / "test" / "20210104.csv"
+    path.parent.mkdir(parents=True)
+    with path.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["symbol", "rank", "side"])
+        w.writerows((str(i), i, "long") for i in range(1, 152))
+    for k in (100, 150):
+        lists = _freeze(tmp_path, ["test"], {}, k)[0]["2021-01-04"]
+        row = _day("", lists, ["test"], ["base"], {"150": 0.05}, {"150"}, 0.05, 800)
+        assert row["sent"] == k
+        assert row["hits"] == int(k == 150)

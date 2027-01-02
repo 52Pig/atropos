@@ -100,6 +100,11 @@ def freeze(cfg, data, baseline, provenance):
         Path(inspect.getfile(factor.score)),
         Path(inspect.getfile(prepare_window)),
     ]
+    minute_hashes = {}
+    if spec.get("params", {}).get("minute_data_root"):
+        partitions = read_json(Path(cfg.external_inputs[0]))["partitions"]
+        minute_hashes = {Path(p["path"]).stem[-8:]: p["sha256"] for p in partitions}
+        code.extend(Path(inspect.getfile(dep)) for dep in factor.minute_dependencies)
     source_hash = {p.name: sha256_file(p) for p in code}
     info = dict(
         **provenance,
@@ -129,6 +134,11 @@ def freeze(cfg, data, baseline, provenance):
             f"{cfg.start_date} 至 {cfg.end_date} 历史研究，非独立前向验证。市值供应商修订链未验证。"
         ],
     )
+    if minute_hashes:
+        info["research_notes"] = [
+            f"{cfg.start_date} - {cfg.end_date} historical replay, no forward validation.",
+            "After-close signal. PIT partitions verified against daily conversion SHA-256.",
+        ]
     write_json(root / "freeze.json", info)
     print("frozen parameters", run, flush=True)
     files = {}
@@ -136,6 +146,9 @@ def freeze(cfg, data, baseline, provenance):
     for i in range(start, len(dates)):
         day = dates[i].date()
         panel = session(data, i)
+        if minute_hashes:
+            panel["signal_date"] = day
+            panel["minute_sha256"] = minute_hashes[day.strftime("%Y%m%d")]
         picks = factor.select(panel)
         path = out / f"{day:%Y%m%d}.csv"
         with path.open("x", encoding="utf-8", newline="") as stream:
@@ -154,6 +167,8 @@ def freeze(cfg, data, baseline, provenance):
             st_or_unknown=int(bad_state.sum()),
             bad_bar=int(invalid.sum()),
         )
+        if minute_hashes:
+            rejects.update(factor.minute_rejects)
         if route.startswith(("n15_", "n16_", "n17_")):
             rejects["missing_cap"] = int(missing_cap.sum())
         stats.append(
@@ -165,7 +180,7 @@ def freeze(cfg, data, baseline, provenance):
                 rejected_reasons=json.dumps(rejects),
             )
         )
-        if len(files) % 300 == 0:
+        if len(files) % (50 if minute_hashes else 300) == 0:
             print(route, len(files), flush=True)
     write_csv(root / "coverage.csv", list(stats[0]), stats)
     write_json(
