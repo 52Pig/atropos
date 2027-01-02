@@ -46,9 +46,9 @@ output/recall_pipeline/baseline_catalog/<period>/
 
 `catalog.json` 只登记当前基线路由及其独立目录、版本、状态和文件指纹。新策略研究启动时先读取 `catalog.json`，再逐路校验候选文件是否覆盖研究日期、哈希是否一致、manifest 是否完整。缺少任何登记基线路由、日期文件或校验信息时，任务必须报告缺失项并停止基线对比，不能自动重算基线，也不能把缺失路由静默当作空候选。
 
-当前 Top150 目录为 `output/recall_pipeline/baseline_catalog/2000_2025_top150/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。原十路各 6,301 份独立日文件，覆盖 2000-01-04 至 2025-12-31。第十一路 [N-26 v0.36](recall/multitimeframe_breakout_retest.md) 覆盖 2021–2025，共 1,212 份，之前的日期缺少该路输入。F334 1.0.0 使用发布清单中固定的原十路。N-08 补入 16 个年度模型，保留原 2016–2025 名单。各年仅用对应年度模型。原版逐路核验见 Top100 目录 `output/recall_pipeline/baseline_catalog/2000_2025/coverage_10_routes.md`。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
+当前 Top150 目录为 `output/recall_pipeline/baseline_catalog/2000_2025_top150/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。原十路各 6,301 份独立日文件，覆盖 2000-01-04 至 2025-12-31。当前前九路之后为 [N-26 v0.36](recall/multitimeframe_breakout_retest.md) 和 [N-27 v0.3.0](recall/n27_residual_reversal.md)，仅覆盖 2021–2025，各有 1,212 份，之前的日期缺少该路输入。F334 1.0.0 使用发布清单中固定的原十路。N-08 补入 16 个年度模型，保留原 2016–2025 名单。各年仅用对应年度模型。原版逐路核验见 Top100 目录 `output/recall_pipeline/baseline_catalog/2000_2025/coverage_10_routes.md`。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
 
-2000 年 R-21 用上年日线重建，详见 [R-21 数据限制](recall/same_month_limit_up_recall.md)。2026-12-29 起，2000–2025 全期可用的原八路中，最后两路为 H1 和 [N13-5258 Tail](recall/n13_5258_tail.md)。这两路、第九路 [N-08](recall/n08_lightgbm_recall.md) 和第十路 [N-18](recall/n18_ma_alignment.md) 通过 `candidate_source=baseline_catalog` 复用逐日独立文件。当前发布回放每路最多 150 只，合并去重上限 800 只，F334 输出上限 500 只。F334 回放仅覆盖 2021–2025。
+2000 年 R-21 用上年日线重建，详见 [R-21 数据限制](recall/same_month_limit_up_recall.md)。2026-12-29 起，2000–2025 全期可用的原八路中，最后两路为 H1 和 [N13-5258 Tail](recall/n13_5258_tail.md)。这两路、第九路 [N-08](recall/n08_lightgbm_recall.md) 和历史通路 [N-18](recall/n18_ma_alignment.md) 通过 `candidate_source=baseline_catalog` 复用逐日独立文件。正式名单按配置读取，禁止按目录枚举。N-18 已撤下但保留历史发布文件。N-27 每日最多 10 只，其他通路最多 150 只，合并去重上限 800 只，F334 输出上限 500 只。F334 回放仅覆盖 2021–2025。
 
 配置中使用 `baseline_catalog_root` 指向该目录。可先单独执行：
 

@@ -78,14 +78,25 @@ def test_published_tail_uses_catalog_without_loading_market_data(tmp_path, monke
         assert Path(root) == tmp_path / "catalog"
         published = [f for f in factors if f.get("status") == "published"]
         assert len(published) == 11
+        n27 = published.pop()
+        assert n27["name"] == "n27_residual_reversal"
+        assert n27["version"] == "0.3.0"
+        assert n27["params"] == {
+            "top_k": 150,
+            "selection_limit": 10,
+            "sustained": True,
+            "candidate_source": "baseline_catalog",
+        }
         n26 = published.pop()
         assert n26["name"] == "multitimeframe_support_retest_v036"
         assert n26["version"] == "0.3.6"
         assert n26["params"]["candidate_source"] == "baseline_catalog"
         assert n26["params"]["mode"] == "support_v036"
         fusion = json.loads((example.parent / "recall_fusion_release.json").read_bytes())
-        assert fusion["input_routes"] == [f["name"] for f in published]
-        n18 = published.pop()
+        n18 = next(f for f in factors if f["name"] == "n18_ma_alignment")
+        assert n18["status"] != "published"
+        assert n18["archived_fusion_version"] == n18["version"]
+        assert fusion["input_routes"] == [f["name"] for f in published] + [n18["name"]]
         assert n18["name"] == "n18_ma_alignment"
         assert n18["version"] == "0.1.0"
         assert n18["params"] == {"top_k": 150, "candidate_source": "baseline_catalog"}
