@@ -325,6 +325,15 @@ def render(data):
         }
         for k, r in comp.items()
     }
+    supplemental = ""
+    if "top30" in data:
+        supplemental = "<h3>新增通路前 30 名诊断（独立名单，不补位）</h3>" + table(
+            data["top30"], MACRO
+        )
+        supplemental += "<h3>合并后实际新增与漏选找回</h3>" + table(
+            comp,
+            "uncapped_unique:截断前独有 net_hits:日均净增命中 residual_recall:找回漏选目标比例% unique_return_mean:新增五日微均值% unique_return_count:新增观测数 unique_hit_return_mean:新增命中五日微均值% unique_hit_return_count:新增命中观测数",
+        )
     extra_nav, extra_sections = _r22_sections(data)
     research_notes = "".join(
         f'<p class="warning">{escape(note)}</p>' for note in data.get("research_notes", [])
@@ -341,11 +350,11 @@ def render(data):
 <p>竖线为零，圆点为均值，横线为 95% 区间。每日从基线以外的有效池按新增数量计算命中期望，不依赖一次随机抽样。</p></section>
 <section id="compare"><h2>01　通路对比</h2><p>日均 F1 先逐日计算再平均。均值调和 F1 使用日均 Precision 和日均 Recall，供历史对照。点击表头可排序。NA 表示无有效观测或分母为零。</p>{table(rows, MACRO)}
 <details><summary>微平均与累计分母</summary>{table(rows, MICRO)}<p>Precision = H/N　 Recall = H/P　 F1 = 2H/(N+P)　 Lift = Precision ÷ (P/M)</p></details></section>
-<section id="extra"><h2>02　新增候选质量</h2>{table(comp, NEW)}{table(comp, RANDOM)}
-<p>正、零、负按命中优势计日。随机 F1 保留未被挤出的基线候选，并用同样数量的随机候选替换实际新增名额，保证与 B=500 实际池具有相同有效候选数。区间采用 20 日移动区块重采样 2,000 次，少于 20 个观测时区间为 NA。pp 表示百分点。</p>
+<section id="extra"><h2>02　新增候选质量</h2>{table(comp, NEW)}{table(comp, RANDOM)}{supplemental}
+<p>正、零、负按命中优势计日。随机 F1 保留未被挤出的基线候选，并用同样数量的随机候选替换实际新增名额，保证与 B={cap} 实际池具有相同有效候选数。区间采用 20 日移动区块重采样 2,000 次，少于 20 个观测时区间为 NA。pp 表示百分点。</p>
 {table(cis, "random_excess_recallobservations:有效日 random_excess_recalllower_95:调整下界~ random_excess_recallupper_95:调整上界~ random_f1_advantageobservations:F1有效日 random_f1_advantagelower_95:F1额外贡献下界~ random_f1_advantageupper_95:F1额外贡献上界~ fixed_deltaobservations:满额有效日 fixed_deltalower_95:替换下界~ fixed_deltaupper_95:替换上界~")}</section>
 <section id="capacity"><h2>03　容量与满额替换 · B={cap}</h2>{table(rows, QUALITY)}
-<p>每路 Top100，按名次轮询去重后截断。送评数量按冻结名单统计，未满额保留空位。有效候选仅含标签有效的股票。</p>
+<p>每路 Top{max(data["route_k"].values())}，按名次轮询去重后截断。送评数量按冻结名单统计，未满额保留空位。有效候选仅含标签有效的股票。</p>
 <h3>{limits}</h3>{table({k: r["fixed"] for k, r in comp.items()}, FIXED)}</section>
 <section id="years"><h2>04　年度与滚动稳定性</h2><input type="search" aria-label="筛选年度和策略" placeholder="筛选年份或策略…">{years}{stability}</section>
 <section id="returns"><h2>05　收益诊断与独立回测</h2><p class="warning">未来五日标签存在重叠。每日候选平均收益连续复合可能接近 −100%，累计诊断收益与诊断回撤不能解释为可交易账户业绩。</p>

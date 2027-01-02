@@ -182,6 +182,23 @@
         }
       },
       {
+        "script": "recall_multitimeframe_breakout_retest",
+        "name": "multitimeframe_support_retest_v036",
+        "recall_published": true,
+        "version": "0.3.6",
+        "release": {
+          "released_at": "2026-12-17",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/multitimeframe_breakout_retest.md"
+        },
+        "params": {
+          "top_k": 150,
+          "candidate_source": "baseline_catalog",
+          "minute_data_root": "D:/tool/dataset/source_data/quant_data/point-in-time",
+          "mode": "support_v036"
+        }
+      },
+      {
         "script": "recall_reversal",
         "name": "reversal_5",
         "recall_published": false,

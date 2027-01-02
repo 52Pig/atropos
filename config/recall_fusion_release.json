@@ -9,6 +9,18 @@
   "end": "2025-12-31",
   "source": "baseline_catalog",
   "recall_config": "recall_pipeline.example.json",
+  "input_routes": [
+    "momentum_60_skip_1",
+    "intraday_price_elasticity_ols",
+    "r10_trend_band",
+    "r22_v03_f010_percentile",
+    "r22_v03_f008_reverse",
+    "r21_other_months_excluding_same_month",
+    "n12_h1_range_expansion",
+    "n13_5258_tail",
+    "n08_lightgbm",
+    "n18_ma_alignment"
+  ],
   "history_start": "2016-01-04",
   "feature_dataset": "../../quant_etl/output/rank/datasets/r1_20000104_20251231_003",
   "history_dataset": "../output/evaluation_datasets/recall_rank_targets/v2/manifest.json",

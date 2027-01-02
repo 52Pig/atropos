@@ -1,6 +1,6 @@
 # 召回策略文档
 
-**与融合层交接。** 十路分别写入各自的 `holdings/YYYYMMDD.csv`，保留本路名次和原始分数。新增融合方法不占召回路数，不修改逐路文件。跨路去重、预算截断及输入目标股留存比例的研究见[融合层设计](../recall_fusion/README.md)和[八项诊断](../recall_fusion/EXPERIMENTS.md)。各路最多 100 只，去重合并上限 800 只，F51 输出上限 500 只。原九路融合快照保持不变。
+**与融合层交接。** 2021–2025 年正式召回共 11 路，各路最多 150 只，去重合并上限 800 只。第 11 路 [N-26](multitimeframe_breakout_retest.md) 仅覆盖该区间。各路分别写入 `holdings/YYYYMMDD.csv`，保留路内名次和原始分数。F334 现有发布版固定使用原 10 路，输出上限 500 只。跨路去重、预算截断及输入目标股留存比例见[融合层设计](../recall_fusion/README.md)和[八项诊断](../recall_fusion/EXPERIMENTS.md)。
 
 本目录用来沉淀召回策略定义与实验经验。横向比较先看[效果汇总](SUMMARY.md)，阅读特定策略时进入对应页面，评价口径看[统一实验口径](EVALUATION_METHOD.md)。
 

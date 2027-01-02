@@ -123,7 +123,7 @@ def _metrics(rows):
     }
 
 
-def _freeze(root, routes, aliases):
+def _freeze(root, routes, aliases, route_k=100):
     dates = {r: {p.stem for p in (root / "holdings" / r).glob("*.csv")} for r in routes}
     if not dates[routes[0]] or len({frozenset(v) for v in dates.values()}) != 1:
         raise ValueError("Missing or misaligned frozen candidate dates")
@@ -138,8 +138,10 @@ def _freeze(root, routes, aliases):
                 (r for r in _csv(path) if r["side"] == "long"), key=lambda r: int(r["rank"])
             )
             lists[route] = [
-                aliases.get(r["symbol"], r["symbol"]) for r in rows if 1 <= int(r["rank"]) <= 100
-            ][:100]
+                aliases.get(r["symbol"], r["symbol"])
+                for r in rows
+                if 1 <= int(r["rank"]) <= route_k
+            ][:route_k]
         frozen[day] = lists
         digest.update(json.dumps([day, lists]).encode())
     return frozen, digest.hexdigest()
@@ -196,7 +198,7 @@ def _labels(root, frozen, quality):
 
 
 def _day(day, lists, order, base, valid, targets, pool_return, cap):
-    raw = round_robin_candidates(lists, order, 100 * len(order))
+    raw = round_robin_candidates(lists, order, sum(len(lists[r]) for r in order))
     sent = set(raw[:cap])
     eligible = sent & valid.keys()
     h, n, p, m = len(eligible & targets), len(eligible), len(targets), len(valid)
@@ -230,10 +232,15 @@ def _day(day, lists, order, base, valid, targets, pool_return, cap):
     if order[: len(base)] != base or order == base:
         return result
     prior = set(round_robin_candidates(lists, base, cap))
-    extra = set(round_robin_candidates(lists, order[len(base) :], 100 * len(order)))
+    extra = set(
+        round_robin_candidates(lists, order[len(base) :], sum(len(lists[r]) for r in order))
+    )
     new = sent - prior
     lost = prior - sent
     joint = len(prior) == len(sent) == cap
+    unique_returns = [valid[k] for k in sorted(new & valid.keys()) if valid[k] is not None]
+    unique_hit_returns = [valid[k] for k in sorted(new & targets) if valid[k] is not None]
+    uncapped = extra - set().union(*(lists[r] for r in base))
     new_hits = len(new & targets)
     removed = len(lost & targets)
     count = len(eligible - prior)
@@ -249,6 +256,12 @@ def _day(day, lists, order, base, valid, targets, pool_return, cap):
         random_f1 = ratio(2 * random_hits, random_candidates + p)
     result.update(
         added=len(new),
+        uncapped_unique=len(uncapped),
+        residual_recall=ratio(new_hits, len(targets - prior)),
+        unique_return_sum=sum(unique_returns),
+        unique_return_count=len(unique_returns),
+        unique_hit_return_sum=sum(unique_hit_returns),
+        unique_hit_return_count=len(unique_hit_returns),
         overlap=len(extra & prior),
         overlap_hits=len(extra & prior & targets),
         new_hits=new_hits,
@@ -289,9 +302,19 @@ def _comparison(rows, seed):
     def interval(k):
         return block_bootstrap_mean_interval([r[k] for r in rows if r[k] is not None], seed=seed)
 
-    keys = "added random_sample_count overlap overlap_hits new_hits unique_precision unique_lift random_expected_recall_increment random_expected_hits random_excess_hits random_excess_recall random_expected_f1 random_f1_advantage delta".split()
+    keys = "added uncapped_unique residual_recall net_hits random_sample_count overlap overlap_hits new_hits unique_precision unique_lift random_expected_recall_increment random_expected_hits random_excess_hits random_excess_recall random_expected_f1 random_f1_advantage delta".split()
     return {
         **{k: average(r[k] for r in rows) for k in keys},
+        **{
+            prefix + "_count": sum(r[prefix + "_count"] for r in rows)
+            for prefix in ("unique_return", "unique_hit_return")
+        },
+        **{
+            prefix + "_mean": ratio(
+                sum(r[prefix + "_sum"] for r in rows), sum(r[prefix + "_count"] for r in rows)
+            )
+            for prefix in ("unique_return", "unique_hit_return")
+        },
         "rolling_windows": len(windows),
         "rolling_positive_hit_window_fraction": average(
             float(w["random_excess_hits"] > 0)
@@ -344,10 +367,10 @@ def _comparison(rows, seed):
     }
 
 
-def _route_diagnostics(path, aliases, valid):
+def _route_diagnostics(path, aliases, valid, route_k=100):
     pairs = {}
     for row in _csv(path):
-        if row["side"] != "long":
+        if row["side"] != "long" or not 1 <= int(row["rank"]) <= route_k:
             continue
         symbol = aliases.get(row["symbol"], row["symbol"])
         value = valid.get(symbol)
@@ -461,7 +484,11 @@ def compute(
         combinations["momentum_plus_both" if legacy else "all_routes"] = routes
     if len(combinations) != len(set(tuple(v) for v in combinations.values())):
         raise ValueError("Duplicate combinations")
-    frozen, digest = _freeze(root, routes, data.get("symbol_aliases", {}))
+    # 新日频实验沿用冻结清单的共同上限，旧实验缺少该字段时仍按 100 回放。
+    route_k = manifest.get("k", 100)
+    if type(route_k) is not int or not 1 <= route_k <= 150:
+        raise ValueError("Invalid frozen route size")
+    frozen, digest = _freeze(root, routes, data.get("symbol_aliases", {}), route_k)
     quality = dict(
         na_reasons={
             "rates": "无有效日或分母为零",
@@ -486,6 +513,7 @@ def compute(
     aliases = data.get("symbol_aliases", {})
     diagnostics = {route: [] for route in routes}
     references = {"standard_dataset_all": [], "standard_dataset_hits": []}
+    top30 = {route: [] for route in added}
     for day, valid, targets, liquidity in _label_days(dataset, frozen, quality):
         pool_return = average(valid.values())
         hit_return = average(valid[symbol] for symbol in sorted(targets))
@@ -498,7 +526,20 @@ def compute(
         day_key = day.replace("-", "")
         for route in routes:
             path = root / "holdings" / route / f"{day_key}.csv"
-            diagnostics[route].append(_route_diagnostics(path, aliases, valid))
+            diagnostics[route].append(_route_diagnostics(path, aliases, valid, route_k))
+        for route in added:
+            top30[route].append(
+                _day(
+                    day,
+                    {route: frozen[day][route][:30]},
+                    [route],
+                    base,
+                    valid,
+                    targets,
+                    pool_return,
+                    30,
+                )
+            )
         for name, order in combinations.items():
             daily[name].append(
                 _day(day, frozen[day], order, base, valid, targets, pool_return, cap)
@@ -556,7 +597,7 @@ def compute(
         added_routes=added,
         include_joint=include_joint,
         research_notes=manifest.get("research_notes", []),
-        route_k=dict.fromkeys(routes, 100),
+        route_k=dict.fromkeys(routes, route_k),
         bootstrap=dict(
             seed=seed,
             block=DEFAULT_BLOCK_LENGTH,
@@ -577,6 +618,7 @@ def compute(
         combinations=combinations,
         summaries=summaries,
         comparisons=comparisons,
+        top30={k: _metrics(v) for k, v in top30.items()},
         annual=annual,
         standard_dataset_ic_score="adv20",
         external=external,
