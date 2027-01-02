@@ -189,14 +189,22 @@ def _catalog_snapshot(path, cfg, validate, *, early=None, aliases=None):
     conf = path.parent / cfg["recall_config"]
     recall = read(conf)["recall_pipeline"]
     require(cfg["budget"] <= recall["max_merged_candidates"], "Budget mismatch")
-    routes = map(normalize_recall_release, recall["factors"])
+    routes = [normalize_recall_release(f) for f in recall["factors"]]
     specs = [f for f in routes if f.get("status") == "published"]
     names = [f["name"] for f in specs]
     require(names and len(set(names)) == len(names), "Invalid routes")
     # Published F334 replays keep their original channel order as recall grows.
     if cfg.get("policy") == "F334" and "input_routes" in cfg:
         frozen = cfg["input_routes"]
-        specs = [spec for spec in specs if spec["name"] in frozen]
+        # 仅冻结回放允许读取明确归档的旧发布版本，仍校验目录、清单版本和日文件。
+        specs = []
+        for route in routes:
+            if route["name"] not in frozen:
+                continue
+            if route.get("status") == "published":
+                specs.append(route)
+            elif route.get("release") and route.get("archived_fusion_version") == route["version"]:
+                specs.append(dict(route, status="published"))
         names = [spec["name"] for spec in specs]
         require(names == frozen and len(names) == 10, "Invalid F334 input routes")
     root = (conf.parent / recall["baseline_catalog_root"]).resolve()

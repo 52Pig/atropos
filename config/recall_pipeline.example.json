@@ -169,7 +169,8 @@
       {
         "script": "recall_n18_ma_alignment",
         "name": "n18_ma_alignment",
-        "recall_published": true,
+        "recall_published": false,
+        "archived_fusion_version": "0.1.0",
         "version": "0.1.0",
         "release": {
           "released_at": "2026-12-31",
@@ -196,6 +197,23 @@
           "candidate_source": "baseline_catalog",
           "minute_data_root": "D:/tool/dataset/source_data/quant_data/point-in-time",
           "mode": "support_v036"
+        }
+      },
+      {
+        "script": "recall_n27_residual_reversal",
+        "name": "n27_residual_reversal",
+        "recall_published": true,
+        "version": "0.3.0",
+        "release": {
+          "released_at": "2027-01-02",
+          "approved_by": "用户明确批准",
+          "evidence": "docs/recall/n27_residual_reversal.md"
+        },
+        "params": {
+          "top_k": 150,
+          "selection_limit": 10,
+          "sustained": true,
+          "candidate_source": "baseline_catalog"
         }
       },
       {

@@ -1,6 +1,6 @@
 # N-18 七日内均线新转多
 
-独立召回通路 `n18_ma_alignment`，版本 0.1.0，`published`，已发布为第十路。借鉴 MHZTV1 的每日入池逻辑。见[历史来源、字段及验收约定](hermes_pool_sources.md)。
+独立召回通路 `n18_ma_alignment`，版本 0.1.0，2027-01-02 已从正式召回撤下，由 [N-27](n27_residual_reversal.md) 替换。历史发布文件仍供 F334 1.0.0 回放。借鉴 MHZTV1 的每日入池逻辑。见[历史来源、字段及验收约定](hermes_pool_sources.md)。
 
 ## 发布与数据覆盖（2026-12-31）
 

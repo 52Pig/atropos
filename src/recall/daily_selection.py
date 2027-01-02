@@ -41,6 +41,8 @@ def prepare_window(bars, normal, cap, symbols, signal_date=None):
         close=np.where(eligible, close * weight, 1.0),
         raw_close=cents / 100,
         volume=volume,
+        amount=amount,
+        limit_down=cents == lower,
         limit_up=cents == upper,
         market_cap=cap,
     )

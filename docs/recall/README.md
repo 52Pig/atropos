@@ -1,6 +1,6 @@
 # 召回策略文档
 
-**与融合层交接。** 2021–2025 年正式召回共 11 路，各路最多 150 只，去重合并上限 800 只。第 11 路 [N-26](multitimeframe_breakout_retest.md) 仅覆盖该区间。各路分别写入 `holdings/YYYYMMDD.csv`，保留路内名次和原始分数。F334 现有发布版固定使用原 10 路，输出上限 500 只。跨路去重、预算截断及输入目标股留存比例见[融合层设计](../recall_fusion/README.md)和[八项诊断](../recall_fusion/EXPERIMENTS.md)。
+**与融合层交接。** 2021–2025 年正式召回共 11 路，各路最多 150 只，去重合并上限 800 只。[N-26](multitimeframe_breakout_retest.md) 和 [N-27](n27_residual_reversal.md) 仅覆盖该区间，其中 N-27 每日最多 10 只。各路分别写入 `holdings/YYYYMMDD.csv`，保留路内名次和原始分数。F334 现有发布版固定使用原 10 路，输出上限 500 只。跨路去重、预算截断及输入目标股留存比例见[融合层设计](../recall_fusion/README.md)和[八项诊断](../recall_fusion/EXPERIMENTS.md)。
 
 本目录用来沉淀召回策略定义与实验经验。横向比较先看[效果汇总](SUMMARY.md)，阅读特定策略时进入对应页面，评价口径看[统一实验口径](EVALUATION_METHOD.md)。
 
@@ -20,9 +20,11 @@
 | N-12 H1 | [recall_n12_h1_range_expansion.py](../../src/recall/recall_n12_h1_range_expansion.py)，历史和影子任务调用同一组函数 |
 | N-13 Tail | [recall_n13_tail.py](../../src/recall/recall_n13_tail.py)，[独立版与原版的差异](n13_5258_tail.md)。v1 仅按原冻结排名回放，v2.0.1 已发布，从行情独立计算 |
 | N-08 LightGBM | [独立推理脚本](../../src/recall/recall_n08_lightgbm.py)，[十特征版 1.1.0](n08_lightgbm_recall.md) 已发布为第九路，按年加载本地 Engine 和叶值表 |
-| N-18 七日内均线新转多 | [独立选股脚本](../../src/recall/recall_n18_ma_alignment.py)，[0.1.0](n18_ma_alignment.md) 已发布为第十路 |
+| N-18 七日内均线新转多 | [独立选股脚本](../../src/recall/recall_n18_ma_alignment.py)，[0.1.0](n18_ma_alignment.md) 已撤下，仅供历史回放 |
+| N-26 支撑双试探 | [独立选股脚本](../../src/recall/recall_multitimeframe_breakout_retest.py)，[0.3.6](multitimeframe_breakout_retest.md) 已发布 |
+| N-27 持续缩量反转 | [独立选股脚本](../../src/recall/recall_n27_residual_reversal.py)，[0.3.0](n27_residual_reversal.md) 已发布 |
 
-默认基线目录为 `output/recall_pipeline/baseline_catalog/2000_2025/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。十路各 6,301 份独立日文件，共 63,010 份，覆盖 2000-01-04 至 2025-12-31。N-08 补入 16 个年度模型，保留原 2016–2025 名单。各年仅用对应年度模型。逐路核验见同目录 `coverage_10_routes.md`。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
+默认基线目录为 `output/recall_pipeline/baseline_catalog/2000_2025_top150/`，按 `routes/<通路名>/holdings/YYYYMMDD.csv` 读取。以发布配置为准，目录中仍有归档 N-18。N-26 和 N-27 各 1,212 份，原十路各 6,301 份独立日文件，共 63,010 份，覆盖 2000-01-04 至 2025-12-31。N-08 补入 16 个年度模型，保留原 2016–2025 名单。各年仅用对应年度模型。旧版核验见 `../2000_2025/coverage_10_routes.md`。空池保留表头。校验子区间时只检查范围内的文件哈希，仍检查清单总数。
 
 ## 召回策略需求池
 
@@ -32,7 +34,7 @@
 |---|---|---|
 | [一期](DEMAND_P1.md) | 从行情、成交、行业、基本面和事件提出假设 | R-01 至 R-24 |
 | [二期](DEMAND_P2.md) | 股票关联关系挖掘 | R-24（已结题，严格时点复验未形成增量） |
-| [三期](DEMAND_P3.md) | 从日频量价因子、历史达标事件和已有组合遗漏中寻找补充召回 | N-01 至 N-22，[N-15 至 N-22 独立通路与历史来源](hermes_pool_sources.md) 共 8 路已独立回测，N-18 已发布，其余七路未发布，复用动量基线本地 PIT 日线及生效市值快照，2 条题材相关方案阻塞，[N-08 LightGBM 召回](n08_lightgbm_recall.md) 与 [N-14 遗传编程因子挖掘](n14_genetic_programming.md) 已分别完成八路历史回测，前者已发布为第九路，后者停止本版、未发布 |
+| [三期](DEMAND_P3.md) | 从日频量价因子、历史达标事件和已有组合遗漏中寻找补充召回 | N-01 至 N-22，[N-15 至 N-22 独立通路与历史来源](hermes_pool_sources.md) 共 8 路已独立回测，N-18 已撤下，其余七路未发布，复用动量基线本地 PIT 日线及生效市值快照，2 条题材相关方案阻塞，[N-08 LightGBM 召回](n08_lightgbm_recall.md) 与 [N-14 遗传编程因子挖掘](n14_genetic_programming.md) 已分别完成八路历史回测，前者已发布为第九路，后者停止本版、未发布 |
 | [四期](DEMAND_P4.md) | 研究达标路径、交易制度、跨市场信息与召回名额分配 | T-01 至 T-15 |
 | [五期](DEMAND_P5.md) | 研究多路信号关系、状态变化、交易行为与组合决策 | F-01 至 F-13 |
 | [六期](DEMAND_P6.md) | 复原用户分享的 A 股策略简称、定义和回测口径 | U-01 至 U-09 |
@@ -41,7 +43,7 @@
 
 ## 研究资料
 
-[N13-5258 Tail 单路设计与七路、八路统一回测](n13_5258_tail.md)已正式发布为第八路，加入 N-08 和 N-18 后研究复用十路独立名单。
+[N13-5258 Tail 单路设计与七路、八路统一回测](n13_5258_tail.md)已正式发布为第八路，加入 N-08、N-26、N-27 后复用十一条独立名单。
 
 三路策略的逐路独有命中、固定预算、区间估计和年度稳定性见[增量验证结果](INCREMENTAL_RESULTS_2021_2025.md)。
 
